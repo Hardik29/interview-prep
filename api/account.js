@@ -1,8 +1,9 @@
-/* Accounts: sign up, sign in, and one saved copy of the user's documents. */
+/* Accounts: sign up, sign in, the user's Sarvam key, and one saved copy of their documents. */
 const { randomBytes, pbkdf2, timingSafeEqual } = require('node:crypto');
 const { promisify } = require('node:util');
 const { getStore } = require('../server/store.js');
 const { json, serve, sessionFor } = require('../server/http.js');
+const { encrypt, decrypt } = require('../server/secret.js');
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const SESSION_SECONDS = 30 * 24 * 3600;
@@ -53,6 +54,15 @@ async function handle({ method, headers, query, body }) {
 
   if (action === 'me') return json(200, { email: session.email });
   if (action === 'logout' && post) { await store.del('session:' + session.token); return json(200, { ok: true }); }
+  if (action === 'key') {
+    const at = 'key:' + session.email;
+    if (!post) { const saved = await store.get(at); return json(200, { apiKey: saved ? decrypt(saved.enc, session.email) : '' }); }
+    const apiKey = data.apiKey;
+    if (apiKey === '') { await store.del(at); return json(200, { ok: true }); }
+    if (typeof apiKey !== 'string' || !/^[\x21-\x7e]{8,200}$/.test(apiKey)) return json(400, { error: 'This does not look like an API key.' });
+    await store.set(at, { enc: encrypt(apiKey, session.email) });
+    return json(200, { ok: true });
+  }
   if (action === 'save' && post) {
     const docs = Array.isArray(data.docs) ? data.docs : [];
     if (docs.length > 2000) return json(413, { error: 'Too much data to sync.' });

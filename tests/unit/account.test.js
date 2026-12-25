@@ -39,6 +39,21 @@ test('one account cannot read another, and old debug actions are gone', async ()
   assert.deepEqual((await call('load', null, b.token)).docs, []);
   assert.equal((await call('selftest')).status, 401);
 });
+test('the Sarvam key is saved encrypted, per account, and can be removed', async () => {
+  const a = await call('signup', who), b = await call('signup', { ...who, email: 'c@d.co' });
+  assert.equal((await call('key')).status, 401);
+  assert.equal((await call('key', null, a.token)).apiKey, '');
+  assert.equal((await call('key', { apiKey: 'sk_secret_value' }, a.token)).status, 200);
+  assert.equal((await call('key', null, a.token)).apiKey, 'sk_secret_value');
+  assert.equal((await call('key', null, b.token)).apiKey, '');
+  const saved = await store.get('key:a@b.co');
+  assert.doesNotMatch(JSON.stringify(saved), /sk_secret_value/);
+  await store.set('key:c@d.co', saved);                        // copied to another account: unreadable
+  assert.equal((await call('key', null, b.token)).apiKey, '');
+  for (const apiKey of [undefined, 5, 'short', 'has a space in it', 'x'.repeat(201)]) assert.equal((await call('key', { apiKey }, a.token)).status, 400);
+  await call('key', { apiKey: '' }, a.token);
+  assert.equal((await call('key', null, a.token)).apiKey, '');
+});
 test('says so when storage is not connected', async () => {
   useStore(null);
   assert.equal((await call('signup', who)).status, 503);
