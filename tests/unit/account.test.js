@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { useStore, localStore, redisStore } = require('../../server/store.js');
+const { createRedis } = require('../../lib/redis.js');
 const account = require('../../api/account.js').handle;
 const jobs = require('../../api/jobs.js').handle;
 
@@ -42,13 +43,23 @@ test('says so when storage is not connected', async () => {
   useStore(null);
   assert.equal((await call('signup', who)).status, 503);
 });
-test('Redis store speaks the Upstash REST format', async (t) => {
-  const sent = [];
-  t.mock.method(global, 'fetch', async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ result: '{"a":1}' })); });
-  const s = redisStore('https://r.example', 'tok');
-  await s.set('k', { a: 1 }, 60);
-  assert.deepEqual(await s.get('k'), { a: 1 });
-  assert.deepEqual(sent, [['SET', 'k', '{"a":1}', 'EX', 60], ['GET', 'k']]);
+test('Redis store saves and reads back values unchanged', async (t) => {
+  const sent = [], kept = {};
+  t.mock.method(global, 'fetch', async (url, init) => {
+    const [cmd, key, value] = JSON.parse(init.body);
+    sent.push(JSON.parse(init.body).map(String));
+    if (cmd.toLowerCase() === 'set') kept[key] = typeof value === 'string' ? value : JSON.stringify(value);
+    const result = cmd.toLowerCase() === 'get' ? (kept[key] ?? null) : 'OK';
+    return new Response(JSON.stringify({ result }));
+  });
+  const s = redisStore(createRedis('https://r.example', 'tok'));
+  const doc = { docs: [{ _id: '1', text: '{"a":1}', n: '0012', hi: 'नमस्ते', big: '12345678901234567890' }], savedAt: 5 };
+  assert.equal(await s.get('data:x'), null);
+  await s.set('data:x', doc);
+  assert.deepEqual(await s.get('data:x'), doc);
+  await s.set('fails:x', 3, 900);
+  assert.equal(await s.get('fails:x'), 3);
+  assert.deepEqual(sent.at(-2).map((v) => v.toLowerCase()), ['set', 'fails:x', '3', 'ex', '900']);
 });
 test('job search needs a sign-in, reports when it is off, and hides its keys', async (t) => {
   const ask = (token) => jobs({ headers: { authorization: 'Bearer ' + token }, query: { q: 'Nurse', where: 'Pune' } });

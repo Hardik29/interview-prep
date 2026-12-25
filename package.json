@@ -14,5 +14,8 @@
   },
   "devDependencies": {
     "puppeteer-core": "^26.3.0"
+  },
+  "dependencies": {
+    "@upstash/redis": "^1.41.1"
   }
 }

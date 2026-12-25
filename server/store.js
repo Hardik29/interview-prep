@@ -5,18 +5,14 @@
    - Locally: a JSON file. In tests: memory. Both are set with useStore(). */
 const fs = require('fs');
 const path = require('path');
+const { redisFromEnv } = require('../lib/redis.js');
 
-function redisStore(url, token) {
-  const run = async (...cmd) => {
-    const res = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd), signal: AbortSignal.timeout(15000) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.error) throw new Error('Account storage error ' + res.status);
-    return data.result;
-  };
+/* The client turns values into JSON and back. */
+function redisStore(redis) {
   return {
-    get: async (key) => { const v = await run('GET', key); return v == null ? null : JSON.parse(v); },
-    set: (key, value, ttlSeconds) => run('SET', key, JSON.stringify(value), ...(ttlSeconds ? ['EX', ttlSeconds] : [])),
-    del: (key) => run('DEL', key),
+    get: (key) => redis.get(key),
+    set: (key, value, ttlSeconds) => redis.set(key, value, ttlSeconds ? { ex: ttlSeconds } : undefined),
+    del: (key) => redis.del(key),
   };
 }
 
@@ -36,9 +32,8 @@ function useStore(store) { current = store; }
 /* null when no storage is connected */
 function getStore() {
   if (current) return current;
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) current = redisStore(url, token);
+  const redis = redisFromEnv();
+  if (redis) current = redisStore(redis);
   return current;
 }
 
