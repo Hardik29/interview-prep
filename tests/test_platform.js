@@ -193,6 +193,29 @@ const TESTS = {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await click('[data-act="next-q"]'); await until(() => state.practice.phase === 'ask' && !document.querySelector('.motion'));
   },
+  async 'the Sarvam key follows the account to a new browser, and Remove key deletes it'(b) {
+    const one = await newPage(b);
+    const { email } = await one.page.evaluate(() => getAccount());
+    await openTab(one.page, 'settings');
+    await one.page.$eval('#api-key', (e) => { e.value = 'sk_follow_me'; });
+    await one.click('[data-act="save-key"]');
+    await one.until(() => /saved to your account/.test(document.querySelector('#toast').textContent));
+    const two = await (await b.createBrowserContext()).newPage();
+    two.on('dialog', (d) => d.accept());
+    const open = () => two.goto(BASE, { waitUntil: 'networkidle0' });
+    await open();
+    await two.evaluate(() => setAuthMode('login'));
+    await two.type('#auth-email', email); await two.type('#auth-password', 'secret123');
+    await Promise.all([two.waitForNavigation({ waitUntil: 'networkidle0' }), two.$eval('#auth-submit', (e) => e.click())]);
+    await two.waitForFunction(() => state.apiKey === 'sk_follow_me');
+    await openTab(two, 'settings');
+    assert.equal(await two.$eval('#api-key', (e) => e.value), 'sk_follow_me');
+    await two.$eval('[data-act="remove-key"]', (e) => e.click());
+    await two.waitForFunction(() => /key removed/.test(document.querySelector('#toast').textContent));
+    await open();
+    await two.waitForFunction(() => DB.isReady());
+    assert.deepEqual(await two.evaluate(async () => [state.apiKey, (await accountApi('key')).apiKey]), ['', '']);
+  },
   async 'accounts keep separate data, and signing out closes the app'(b) {
     const { page, click, until } = await newPage(b);
     const leave = async () => { await openTab(page, 'settings'); await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), click('[data-act="acct-signout"]')]); await page.waitForSelector('#gate:not([hidden])'); };

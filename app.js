@@ -911,7 +911,7 @@ function renderHome() {
   const hasPractice = state.history.length > 0;
 
   const items = [
-    { done: hasKey, title: 'Add your Sarvam API key', sub: hasKey ? 'Saved in this browser' : 'Get one at dashboard.sarvam.ai', tab: 'settings' },
+    { done: hasKey, title: 'Add your Sarvam API key', sub: hasKey ? 'Saved' : 'Get one at dashboard.sarvam.ai', tab: 'settings' },
     { done: hasResume, title: 'Add your resume', sub: hasResume ? (state.resumeName || 'Resume saved (' + state.resumeText.trim().length + ' characters)') : 'Paste it or upload a PDF / DOCX', tab: 'resume' },
     { done: hasProfile, title: 'Analyse your resume', sub: hasProfile ? (state.profile.headline || 'Profile ready') : 'Find the roles and skills it points to', tab: 'resume' },
     { done: hasJobs, title: 'Find live openings', sub: hasJobs ? state.jobs.length + ' matched · updated ' + fmtDate(state.jobsAt) : 'Best match first', tab: 'jobs' },
@@ -1088,7 +1088,7 @@ function showTab(name) {
 }
 
 /* ---------------- settings actions ---------------- */
-function saveKey() {
+async function saveKey() {
   const v = ($('#api-key').value || '').trim();
   if (!v) { setErr('key-err', 'Paste your Sarvam API key first.'); return; }
   state.apiKey = v;
@@ -1096,8 +1096,20 @@ function saveKey() {
   setErr('practice-err', '');
   save();
   setErr('key-err', '');
-  toast('API key saved in this browser.');
   renderHome();
+  if (await storeAccountKey(v)) toast('API key saved to your account.');
+}
+
+async function removeKey() {
+  if (!window.confirm('Remove your Sarvam API key from this browser and your account?')) return;
+  if (!await storeAccountKey('')) return;
+  state.apiKey = '';
+  save();
+  setErr('key-err', '');
+  $('#api-key').value = '';
+  $('#key-ok').hidden = true;
+  renderHome();
+  toast('API key removed.');
 }
 
 async function testKey() {
@@ -1113,6 +1125,7 @@ async function testKey() {
     const ok = $('#key-ok');
     if (ok) { ok.textContent = '✓ Key works — the model replied: ' + raw.trim().slice(0, 40); ok.hidden = false; }
     renderHome();
+    await storeAccountKey(v);
   } catch (e) {
     const ok = $('#key-ok');
     if (ok) ok.hidden = true;
@@ -1123,7 +1136,8 @@ async function testKey() {
 }
 
 async function resetData() {
-  if (!window.confirm('Delete your resume, targets, interview plans, skill results, lessons, stories, history and API key from this browser?')) return;
+  if (!window.confirm('Delete your resume, targets, interview plans, skill results, lessons, stories, history and API key from this browser? The API key saved on your account is deleted too.')) return;
+  if (!await storeAccountKey('')) { toast('Nothing was deleted: the account server could not be reached.', 'err'); return; }
   try { if (dbReady) await DB.wipe(); } catch (e) { /* ignore */ }
   try { localStorage.removeItem(STORE_KEY + space); localStorage.removeItem(API_KEY_STORE + space); } catch (e) { /* ignore */ }
   state = structuredClone(DEFAULTS);
@@ -1720,6 +1734,7 @@ function onClick(e) {
     case 'new-session': state.practice = null; save(); renderPractice(); break;
     case 'save-key': saveKey(); break;
     case 'test-key': testKey(); break;
+    case 'remove-key': removeKey(); break;
     case 'reset-data': resetData(); break;
     default: break;
   }

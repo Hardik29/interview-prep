@@ -42,7 +42,8 @@ Open **Settings**, enter a key from [dashboard.sarvam.ai](https://dashboard.sarv
 
 ## Privacy
 
-- Your key stays in this browser. It is sent only to Sarvam. Document AI and dubbing requests pass through `api/sarvam.js`, which does not store or log it.
+- Your Sarvam key is saved in this browser and on your account, encrypted with AES-256-GCM (`server/secret.js`). It is sent only to Sarvam and this site's own server. The site owner holds the encryption secret, so the owner could technically read it. **Remove key** in Settings deletes both copies.
+- The secret is `KEY_SECRET` if you set it, otherwise the database token. After it changes, people enter their key again.
 - `js/guard.js` removes names, emails, phone numbers, addresses, profile links and ID numbers from every text sent to Sarvam. The Resume page shows what was cut and the exact text that is sent. The log holds masked samples only.
 - The guard follows patterns, so an unusual format can slip through. It cannot filter voice recordings, or files sent to Document AI. The app asks before it sends a file.
 - Your data stays in the browser unless you upload it to an account.
@@ -57,7 +58,7 @@ Open **Settings**, enter a key from [dashboard.sarvam.ai](https://dashboard.sarv
 
 Sign-up needs an email and a password of at least 8 characters. Emails are not verified and there is no password reset. A sign-in lasts 30 days, and eight wrong passwords lock an account for 15 minutes.
 
-The sign-in screen hides the app, but the page code is public, as on any website. The server checks the session for saved data, job search, Document AI and dubbing. Uploading data to the account is manual, and never includes the Sarvam key.
+The sign-in screen hides the app, but the page code is public, as on any website. The server checks the session for saved data, job search, Document AI and dubbing. The Sarvam key is saved to the account when you press **Save key**. Uploading other data is manual.
 
 ## Project folders
 

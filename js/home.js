@@ -85,12 +85,31 @@ function openGate(message) {
 
 /* A saved sign-in opens the app at once. The server confirms it a moment later. */
 async function confirmSession() {
-  try { await accountApi('me'); }
+  try { await loadAccountKey(); }
   catch (e) {
     if (e.status !== 401) return;             // offline or a server problem: keep working on local data
     await flushAll();
     setAccount(null);
     openGate('Your sign-in has expired. Sign in again: your data is still in this browser.');
+  }
+}
+
+/* The Sarvam key saved on the account wins, so a key changed in one browser reaches the others. */
+async function loadAccountKey() {
+  const before = state.apiKey;
+  const { apiKey } = await accountApi('key');
+  if (!apiKey || apiKey === before || state.apiKey !== before) return;
+  state.apiKey = apiKey;
+  save();
+  render();
+}
+
+/* Saves the key on the account; '' removes it. Returns false when only this browser has the change. */
+async function storeAccountKey(apiKey) {
+  try { await accountApi('key', { body: { apiKey } }); return true; }
+  catch (e) {
+    setErr('key-err', (apiKey ? 'The key works in this browser but was not saved to your account. ' : 'The key is still saved on your account. ') + (e.message || e));
+    return false;
   }
 }
 

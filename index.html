@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f1efed">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=70">
+<link rel="stylesheet" href="styles.css?v=71">
 </head>
 <body class="gated">
 
@@ -286,10 +286,11 @@
       <h2>Sarvam API key</h2>
       <label for="api-key">Your key</label>
       <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…">
-      <p class="muted small">This site uses your own Sarvam API key. Create one at <a href="https://dashboard.sarvam.ai" target="_blank" rel="noopener">dashboard.sarvam.ai</a> → API keys, then paste it here. It is saved only in this browser (localStorage) and sent only to Sarvam. Document AI and dubbing pass through this site’s server function, which does not store it. On a shared device, delete it when you finish.</p>
+      <p class="muted small">This site uses your own Sarvam API key. Create one at <a href="https://dashboard.sarvam.ai" target="_blank" rel="noopener">dashboard.sarvam.ai</a> → API keys, then paste it here. It is saved in this browser and, encrypted, on your account, so you enter it once. It is used only for your own requests to Sarvam. On a shared device, remove it when you finish.</p>
       <div class="row">
         <button class="btn primary" data-act="save-key">Save key</button>
         <button class="btn ghost" data-act="test-key">Test key</button>
+        <button class="btn ghost" data-act="remove-key">Remove key</button>
       </div>
       <p class="err" id="key-err" hidden></p>
       <p class="small ok" id="key-ok" hidden></p>
@@ -348,19 +349,19 @@
 <noscript><p class="card">This site needs JavaScript enabled.</p></noscript>
 
 <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
-<script src="db.js?v=70"></script>
-<script src="js/sarvam.js?v=70"></script>
-<script src="js/guard.js?v=70"></script>
-<script src="js/integrations.js?v=70"></script>
-<script src="js/roles.js?v=70"></script>
-<script src="js/companies.js?v=70"></script>
-<script src="js/progress.js?v=70"></script>
-<script src="js/interview.js?v=70"></script>
-<script src="js/bridge.js?v=70"></script>
-<script src="js/motion.js?v=70"></script>
-<script src="js/voice.js?v=70"></script>
-<script src="js/platform.js?v=70"></script>
-<script src="js/home.js?v=70"></script>
-<script src="app.js?v=70"></script>
+<script src="db.js?v=71"></script>
+<script src="js/sarvam.js?v=71"></script>
+<script src="js/guard.js?v=71"></script>
+<script src="js/integrations.js?v=71"></script>
+<script src="js/roles.js?v=71"></script>
+<script src="js/companies.js?v=71"></script>
+<script src="js/progress.js?v=71"></script>
+<script src="js/interview.js?v=71"></script>
+<script src="js/bridge.js?v=71"></script>
+<script src="js/motion.js?v=71"></script>
+<script src="js/voice.js?v=71"></script>
+<script src="js/platform.js?v=71"></script>
+<script src="js/home.js?v=71"></script>
+<script src="app.js?v=71"></script>
 </body>
 </html>
