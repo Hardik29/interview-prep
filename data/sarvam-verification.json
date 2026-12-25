@@ -1,52 +1,52 @@
 {
-  "at": "2026-12-25T21:24:56.595Z",
+  "at": "2026-12-25T21:42:57.531Z",
   "results": {
     "chat": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:05.989Z",
+      "at": "2026-12-25T21:42:06.546Z",
       "detail": "JSON question and conversations reply"
     },
     "factory": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.048Z",
+      "at": "2026-12-25T21:42:06.576Z",
       "detail": "14 models listed"
     },
     "prism": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.147Z",
+      "at": "2026-12-25T21:42:06.615Z",
       "detail": "Probability returned"
     },
     "saaras": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.149Z",
+      "at": "2026-12-25T21:42:06.617Z",
       "detail": "Transcript matched the spoken sentence"
     },
     "bulbul": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.151Z",
-      "detail": "188204 bytes of audio"
+      "at": "2026-12-25T21:42:06.618Z",
+      "detail": "203256 bytes of audio"
     },
     "dictate": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.151Z",
+      "at": "2026-12-25T21:42:06.618Z",
       "detail": "Clean text matched the spoken sentence"
     },
     "translate": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.151Z",
+      "at": "2026-12-25T21:42:06.618Z",
       "detail": "English to Hindi (Mayura) and to Assamese (Sarvam Translate)"
     },
     "docai": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.152Z",
+      "at": "2026-12-25T21:42:06.618Z",
       "detail": "Read the course name from a PDF"
     },
     "agents": {
@@ -57,7 +57,7 @@
     "studio": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:24:06.155Z",
+      "at": "2026-12-25T21:42:06.621Z",
       "detail": "Hindi dub exported"
     }
   }
