@@ -196,13 +196,15 @@ const Sarvam = (() => {
     const type = (blob && blob.type) || 'audio/webm';
     return 'answer.' + (type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : type.includes('wav') ? 'wav' : 'webm');
   }
+  /* Browsers label a recording "audio/webm;codecs=opus". Sarvam accepts "audio/webm" and refuses the longer label. */
+  const plainAudio = (blob) => (blob && /;/.test(blob.type) ? new Blob([blob], { type: blob.type.split(';')[0].trim() }) : blob);
   const cleanTerms = (terms, max) => Array.from(new Set((terms || []).map((t) => String(t).trim()).filter((t) => t && t.length <= 64))).slice(0, max);
 
   async function transcribe(blob, opts = {}) {
     const lang = opts.lang && (opts.lang === 'unknown' || supports('stt', opts.lang)) ? opts.lang : 'unknown';
     const mode = opts.mode || 'transcribe';
     const fd = new FormData();
-    fd.append('file', blob, audioName(blob));
+    fd.append('file', plainAudio(blob), audioName(blob));
     fd.append('model', MODELS.stt);
     fd.append('language_code', lang);
     if (mode !== 'transcribe') fd.append('mode', mode);
@@ -317,7 +319,7 @@ const Sarvam = (() => {
   /* ---------------- Dictate: finished text from speech ---------------- */
   async function dictate(blob, opts = {}) {
     const fd = new FormData();
-    fd.append('file', blob, audioName(blob));
+    fd.append('file', plainAudio(blob), audioName(blob));
     fd.append('model', MODELS.dictate);
     fd.append('language_code', opts.lang && supports('dictate', opts.lang) ? orCode(opts.lang) : 'auto');
     const vocab = cleanTerms(opts.vocabulary, 200).map((word) => ({ word }));

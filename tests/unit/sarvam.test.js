@@ -83,3 +83,11 @@ test('Document AI polls to the result, and explains a missing server function', 
   use([new Response('<html>', { status: 404 })]);
   await assert.rejects(Sarvam.extractDocument(new File(['x'], 'a.pdf'), {}), /server function/);
 });
+
+test('recordings are sent with a plain audio type, without the codec', async () => {
+  const calls = use([reply({ transcript: 'hi', text: 'hi' })], { fetch: async (url, init) => { calls.push({ url, init }); return reply({ transcript: 'hi', text: 'hi' }); } });
+  const blob = new Blob(['x'], { type: 'audio/webm;codecs=opus' });
+  await Sarvam.transcribe(blob);
+  await Sarvam.dictate(blob);
+  assert.deepEqual(calls.map((c) => c.init.body.get('file').type), ['audio/webm', 'audio/webm']);
+});
