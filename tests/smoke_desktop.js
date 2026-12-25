@@ -1,6 +1,6 @@
 /* Every section at phone, tablet and desktop width: visible, no sideways scroll, no console errors, named controls. */
 const puppeteer = require('puppeteer-core');
-const { CHROME, BASE, SHOTS, openTab } = require('./env.js');
+const { CHROME, BASE, SHOTS, openTab, signUp } = require('./env.js');
 const TABS = ['home', 'practice', 'targets', 'skills', 'resume', 'jobs', 'studio', 'history', 'sarvam', 'settings'];
 (async () => {
   const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -11,6 +11,11 @@ const TABS = ['home', 'practice', 'targets', 'skills', 'resume', 'jobs', 'studio
     p.on('pageerror', (e) => problems.push(width + ' page: ' + e.message));
     await p.setViewport({ width, height });
     await p.goto(BASE + 'prep.html', { waitUntil: 'networkidle0' });
+    await p.waitForSelector('#gate:not([hidden])');
+    const over = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) problems.push(width + ' sign-in: page is ' + over + 'px too wide');
+    await p.screenshot({ path: SHOTS + '/smoke-' + width + '-gate.png', fullPage: true });
+    await signUp(p);
     await p.waitForSelector('#home-checklist li');
     for (const t of TABS) {
       await openTab(p, t);

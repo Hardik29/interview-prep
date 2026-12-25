@@ -6,7 +6,7 @@
    Journeys, skills, learning, history: js/platform.js. Sarvam client: js/sarvam.js.
    ============================================================ */
 
-const BUILD = 'v5.0 · 2026-12-26';
+const BUILD = 'v6.0 · 2026-12-26';
 const STORE_KEY = 'interviewprep.v1';
 const API_KEY_STORE = 'interviewprep.apikey';
 
@@ -47,6 +47,7 @@ const DEFAULTS = {
   profile: null,
   jobs: [],
   jobsAt: 0,
+  jobSources: [],
   history: [],
   targets: [],
   gaps: [],
@@ -60,6 +61,8 @@ const DEFAULTS = {
   voiceAgent: { org: '', workspace: '', app: '' },
   sarvamLog: {},
   prismStats: { n: 0, close: 0 },
+  user: { name: '', role: '', level: '', city: '', date: '', savedAt: 0 },
+  guardLog: [],        // what the personal-data guard removed: kind and a masked sample, never the value
 };
 
 /* ---------------- tiny helpers ---------------- */
@@ -108,6 +111,7 @@ function setBusy(text) {
 /* ---------------- state ---------------- */
 let dbReady = false;
 let dbFailed = false;
+let space = '';          // '' or ':email', see accountSpace() in js/home.js
 const ui = { jobFilter: 'all', gapError: null, quiz: null, journeyId: null, skillsOf: null, historyOf: 'all', openSession: null, lesson: null, learn: null, scan: null, storyBlob: null };
 
 function langsFrom(code, base) {
@@ -122,11 +126,12 @@ function readState() {
   let saved = null;
   try {
     if (dbReady) saved = DB.kvGet('state', null);
-    else { const raw = localStorage.getItem(STORE_KEY); if (raw) saved = JSON.parse(raw); }
+    else { const raw = localStorage.getItem(STORE_KEY + space); if (raw) saved = JSON.parse(raw); }
   } catch (e) { saved = null; }
-  const apiKey = localStorage.getItem(API_KEY_STORE) || (saved && saved.apiKey) || '';
+  const apiKey = localStorage.getItem(API_KEY_STORE + space) || (saved && saved.apiKey) || '';
   const out = Object.assign(base, saved || {}, { apiKey });
   out.practiceDraft = Object.assign(base.practiceDraft, (saved && saved.practiceDraft) || {});
+  out.user = Object.assign(base.user, (saved && saved.user) || {});
   out.voiceAgent = Object.assign(base.voiceAgent, (saved && saved.voiceAgent) || {});
   // data saved before v5 has one language for everything
   out.langs = saved && saved.langs ? Object.assign(base.langs, saved.langs) : langsFrom(out.language, base.langs);
@@ -141,8 +146,8 @@ let saveInFlight = false;
 
 function save() {
   try {
-    localStorage.setItem(API_KEY_STORE, state.apiKey || '');
-    if (!dbReady) { localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign({}, state, { apiKey: '' }))); return; }
+    localStorage.setItem(API_KEY_STORE + space, state.apiKey || '');
+    if (!dbReady) { localStorage.setItem(STORE_KEY + space, JSON.stringify(Object.assign({}, state, { apiKey: '' }))); return; }
   } catch (e) {
     toast('Could not save: ' + (e.message || e), 'err');
     return;
@@ -170,6 +175,8 @@ async function flushSave() {
 Sarvam.configure({
   getKey: () => state.apiKey,
   getChatModel: () => state.chatModel,
+  proxyHeaders: () => ({ Authorization: 'Bearer ' + ((getAccount() || {}).token || '') }),
+  guard: (text, product) => { const r = Guard.redact(text, { names: guardNames() }); noteRemoved(r.hits, product); return r.text; },
   onResult: (product, ok, detail) => {
     const log = state.sarvamLog || (state.sarvamLog = {});
     const rec = log[product] || (log[product] = {});
@@ -295,70 +302,13 @@ async function handleResumeFile(file) {
   }
 }
 
-/* ---------------- PII scrub: personal details never leave the browser ---------------- */
-const PII_LINE_RE = /\b(date of birth|d\.?o\.?b\.?|born on|age\s*[:.]|gender|sex\s*[:.]|marital status|nationality|religion|caste|category\s*:|father'?s? name|mother'?s? name|passport|aadha?r|aadhaar|pan\s*(no|number|card)?\s*[:.]|address\s*[:.]|permanent address|current address|residential address|linkedin|github|gitlab|portfolio|personal website|website\s*[:.])/i;
-
-const CITY_LINE_RE = /^(bengaluru|bangalore|mumbai|delhi|new delhi|hyderabad|chennai|kolkata|pune|ahmedabad|jaipur|surat|lucknow|nagpur|indore|bhopal|patna|vadodara|ghaziabad|ludhiana|agra|nashik|meerut|rajkot|varanasi|aurangabad|amritsar|ranchi|coimbatore|jabalpur|gwalior|vijayawada|jodhpur|madurai|raipur|chandigarh|guwahati|mysuru|mysore|kochi|ernakulam|thiruvananthapuram|trivandrum|dehradun|noida|gurugram|gurgaon|kozhikode|thrissur|sonipat|rohtak|panipat|faridabad)\b/i;
-
-const JOB_WORD_RE = /\b(data|analyst|analytics|engineer|engineering|developer|manager|designer|consultant|scientist|architect|intern|lead|senior|junior|software|business|product|project|marketing|sales|finance|operations|research|student|associate|specialist|director|head|officer|executive|administrator|accountant|teacher|professor|resume|curriculum|vitae)\b/i;
-
-function looksLikePersonName(s) {
-  const t = String(s || '').trim();
-  if (!t || t.length > 50) return false;
-  if (/\d|@|https?:/i.test(t)) return false;
-  if (!/^[A-Za-z .'\-]+$/.test(t)) return false;
-  const words = t.split(/\s+/);
-  if (words.length < 2 || words.length > 4) return false;
-  if (JOB_WORD_RE.test(t)) return false;
-  return words.filter((w) => /^[A-Z]/.test(w)).length >= 2;
-}
-
-function scrubPii(text) {
-  let t = String(text || '');
-  // contact details, wherever they appear
-  t = t.replace(/(?:https?:\/\/|www\.)\S+/gi, ' ');                          // urls
-  t = t.replace(/\b(?:linkedin|github|gitlab|behance|dribbble|twitter|x)\.com\/\S+/gi, ' '); // profile links
-  t = t.replace(/\+?\d[\d\s().-]{8,}\d/g, (m) => {                           // phone numbers (10–13 digits)
-    const digits = m.replace(/\D/g, '');
-    return (digits.length >= 10 && digits.length <= 13) ? ' ' : m;
-  });
-  // drop whole lines that are personal fields (address, DOB, gender, marital status, …)
-  const lines = t.split(/\r?\n/);
-  const out = [];
-  let personName = '';
-  let seenFirst = false;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const sLine = line.trim();
-    // the first non-empty line of a resume is usually the candidate's name (maybe with a title after a dash)
-    if (!seenFirst && sLine) {
-      seenFirst = true;
-      const head = sLine.split(/\s+[|—–-]\s+/)[0].trim();
-      if (looksLikePersonName(head)) { personName = head; continue; }
-    }
-    if (/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.test(sLine)) continue;               // contact line with an email — drop it whole
-    if ((sLine.match(/\d/g) || []).length >= 10) continue;                    // contact line with a phone number
-    if (PII_LINE_RE.test(sLine)) continue;
-    if (/^(name|full name|candidate name)\s*:/i.test(sLine)) continue;
-    if (/^(e-?mail|phone|mobile|contact|tel|cell)\b/i.test(sLine)) continue;   // contact line left empty after scrubbing
-    if (i < 8 && CITY_LINE_RE.test(sLine)) continue;   // "Bengaluru, Karnataka" / "Bengaluru 560001" in the contact block
-    if (!/[A-Za-z0-9]/.test(sLine)) continue;           // nothing left after scrubbing (" | ", "---")
-    out.push(line);
-  }
-  let res = out.join('\n').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-  if (personName) {
-    const re = new RegExp(personName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-    res = res.replace(re, ' ').replace(/[ \t]{2,}/g, ' ').trim();
-  }
-  return res;
-}
-
 /* ---------------- resume analysis ---------------- */
 async function analyseResume() {
   const text = state.resumeText.trim();
   if (text.length < 60) { setErr('resume-err', 'Add your resume text first (at least a few lines).'); return; }
   if (!state.apiKey) { setErr('resume-err', 'Add your Sarvam API key in Settings first.'); return; }
   setErr('resume-err', '');
+  noteRemoved(Guard.scrubResume(text, { names: guardNames() }).hits, 'resume');
   setBusy('Reading your resume…');
   try {
     const sys = 'You are a careful recruiter and career coach. Reply with valid JSON only — no prose, no markdown fences.';
@@ -514,35 +464,84 @@ function rankJobs(jobs, keywords) {
   return scored.slice(0, 30).map((s) => Object.assign({}, s.job, { desc: (s.job.desc || '').slice(0, 2500), score: s.score }));
 }
 
+/* India-wide search on Adzuna, through api/jobs.js. Off until the site owner adds the Adzuna keys. */
+async function fetchAdzuna(query, where) {
+  const res = await fetch('/api/jobs?' + new URLSearchParams({ q: query, where }), {
+    headers: { Authorization: 'Bearer ' + ((getAccount() || {}).token || '') }, signal: AbortSignal.timeout(25000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+  return data.configured ? data.jobs.map((j) => Object.assign(j, { title: stripHtml(j.title), desc: stripHtml(j.desc) })) : null;
+}
+
+const FIT_SCHEMA = J.obj({ jobs: J.arr(J.obj({ n: J.num, fit: J.num, why: J.str, missing: J.str })) });
+/* Sarvam 105B reads the resume next to the best keyword matches and says how well each one fits. */
+async function judgeFit(jobs) {
+  const p = await Sarvam.chatJson([
+    { role: 'system', content: 'You are a careful recruiter in India. You judge fit from evidence, never from hope. ' + JSON_ONLY },
+    { role: 'user', content: [
+      'CANDIDATE RESUME:', resumeBlock(5000), '',
+      'EXPERIENCE: ' + (state.profile.yearsExperience || 0) + ' years. WANTS: ' + (state.user.role || (state.profile.roles || []).join(', ')) + (state.user.city ? ' in ' + state.user.city : ' in India') + '.', '',
+      'OPENINGS:',
+      ...jobs.map((j, i) => (i + 1) + '. ' + j.title + ' at ' + j.company + ' (' + (j.location || 'location not given') + (j.remote ? ', remote' : '') + '): ' + (j.desc || '').slice(0, 500)), '',
+      'Rate every opening. "fit" is 0-100: skills shown in the resume 60, right seniority 25, location the candidate can work from 15.',
+      '"why" is one short sentence that names the resume evidence. "missing" is the most important requirement the resume does not show, in 2-6 words, or an empty string. Never invent requirements or experience.',
+      'Write "why" and "missing" in ' + writeIn(state.langs.feedback) + '.',
+      'Return JSON: {"jobs":[{"n":1,"fit":0,"why":"","missing":""}]}',
+    ].join('\n') },
+  ], { maxTokens: 2500, temperature: 0.1, schemaName: 'fit', schema: FIT_SCHEMA });
+  let n = 0;
+  (Array.isArray(p.jobs) ? p.jobs : []).forEach((x) => {
+    const j = jobs[Number(x && x.n) - 1];
+    if (!j || !Number.isFinite(Number(x.fit))) return;
+    j.fit = Math.max(0, Math.min(100, Math.round(Number(x.fit)))); j.why = String(x.why || ''); j.missing = String(x.missing || '');
+    n += 1;
+  });
+  if (!n) throw new Error('The model did not rate the openings.');
+}
+
 async function findJobs() {
   if (!state.profile) { setErr('jobs-err', 'Analyse your resume first (Resume tab) so I know what to match.'); return; }
   setErr('jobs-err', '');
-  setBusy('Fetching live job feeds…');
+  setBusy('Searching the job sites…');
+  const query = state.user.role || (state.profile.queries || [])[0] || (state.profile.roles || [])[0] || '';
+  const city = /remote|anywhere/i.test(state.user.city) ? '' : state.user.city;
   const sources = [
+    ['Adzuna India', () => (query ? fetchAdzuna(query, city) : null)],
     ['Arbeitnow', fetchArbeitnow],
     ['Remotive', fetchRemotive],
     ['Jobicy', fetchJobicy],
   ];
-  let all = [];
-  const failures = [];
   try {
     const results = await Promise.allSettled(sources.map((s) => s[1]()));
-    results.forEach((r, i) => {
-      if (r.status === 'fulfilled') all = all.concat(r.value);
-      else failures.push(sources[i][0] + ' (' + ((r.reason && r.reason.message) || 'failed') + ')');
+    let all = [];
+    state.jobSources = results.map((r, i) => {
+      const name = sources[i][0];
+      if (r.status === 'rejected') return { name, error: (r.reason && r.reason.message) || 'failed' };
+      if (!r.value) return { name, off: true };
+      all = all.concat(r.value);
+      return { name, count: r.value.length };
     });
+    const failures = state.jobSources.filter((x) => x.error).map((x) => x.name + ' (' + x.error + ')');
     if (!all.length) {
       setErr('jobs-err', 'Could not load any job feed' + (failures.length ? ': ' + failures.join(', ') : '') + '. Check your internet connection and try again.');
       return;
     }
-    const keywords = buildKeywords(state.profile);
-    const ranked = rankJobs(all, keywords);
+    const ranked = rankJobs(all, buildKeywords(Object.assign({}, state.profile, { roles: [state.user.role].concat(state.profile.roles || []) })));
+    const notes = failures.length ? ['Some sites were skipped: ' + failures.join(', ')] : [];
+    if (ranked.length && state.apiKey) {
+      setBusy('Sarvam is reading ' + Math.min(15, ranked.length) + ' openings against your resume…');
+      try {
+        await judgeFit(ranked.slice(0, 15));
+        ranked.sort((a, b) => (b.fit == null ? -1 : b.fit) - (a.fit == null ? -1 : a.fit) || b.score - a.score);
+      } catch (e) { notes.push('Sorted by keywords only, because Sarvam could not rate the openings: ' + (e.message || e)); }
+    }
     state.jobs = ranked;
     state.jobsAt = Date.now();
     save();
     renderJobs(); renderHome();
     if (!ranked.length) setErr('jobs-err', 'Fetched ' + all.length + ' jobs but none matched your keywords. Try the official search links below, or add more skills to your resume.');
-    else if (failures.length) setErr('jobs-err', 'Some feeds were skipped: ' + failures.join(', '));
+    else setErr('jobs-err', notes.join('\n'));
   } catch (e) {
     setErr('jobs-err', e.message || String(e));
   } finally {
@@ -904,6 +903,7 @@ function renderReadiness() {
 }
 
 function renderHome() {
+  renderAbout();
   const hasKey = !!state.apiKey;
   const hasResume = state.resumeText.trim().length > 60;
   const hasProfile = !!state.profile;
@@ -952,6 +952,7 @@ function renderHome() {
 function renderResume() {
   const ta = $('#resume-text');
   if (ta && document.activeElement !== ta) ta.value = state.resumeText;
+  renderGuard();
   const card = $('#profile-card');
   const p = state.profile;
   if (!p) { card.hidden = true; card.innerHTML = ''; return; }
@@ -982,6 +983,7 @@ function renderJobs() {
   } else {
     meta.textContent = '';
   }
+  $('#jobs-sources').innerHTML = (state.jobSources || []).map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">${x.off ? 'not connected on this site yet' : x.error ? 'did not answer' : x.count + ' openings read'}</span></li>`).join('');
 
   const companies = targetCompanies();
   const labels = targetCompanyLabels();
@@ -996,7 +998,7 @@ function renderJobs() {
   }
 
   const t0 = (state.targets || [])[0] || {};
-  const links = officialSearchLinks('', t0.location || '');
+  const links = officialSearchLinks(state.user.role, t0.location || state.user.city);
   if (links.length) {
     linksCard.hidden = false;
     linksCard.innerHTML = `
@@ -1020,6 +1022,7 @@ function renderJobs() {
       <div class="jobtop"><span class="src">${esc(j.source)}</span>${isTargetCompany(j.company) ? '<span class="pill tgt">Target</span>' : ''}<span class="muted small">${j.date ? fmtDate(j.date) : ''}</span></div>
       <h3>${esc(j.title)}</h3>
       <p class="muted">${esc(j.company || '')}${j.location ? ' · ' + esc(j.location) : ''}${j.remote ? ' · Remote' : ''}</p>
+      ${j.fit != null ? `<ul class="crit fit">${meter('Fit with your resume', j.fit, j.fit)}</ul><p class="small">${esc(j.why)}${j.missing ? ` <strong>Not in your resume:</strong> ${esc(j.missing)}.` : ''}</p>` : ''}
       ${j.desc ? `<p class="excerpt">${esc(j.desc.slice(0, 200))}…</p>` : ''}
       <div class="row">
         <a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Open posting</a>
@@ -1067,11 +1070,13 @@ function render() {
 /* ---------------- navigation ---------------- */
 const TABS = ['home', 'resume', 'jobs', 'targets', 'practice', 'skills', 'studio', 'history', 'sarvam', 'settings'];
 function showTab(name) {
+  if (!getAccount()) return;
   if (!TABS.includes(name)) name = 'home';
   $$('.tab').forEach((b) => { const on = b.dataset.tab === name; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#nav').classList.remove('open');
   $('#btn-more').setAttribute('aria-expanded', 'false');
   $('#btn-more').classList.toggle('active', !!$('.tab.more-item.active'));
+  Motion.pause();
   $$('.panel').forEach((p) => { p.hidden = p.dataset.panel !== name; });
   stopSpeaking();
   if (name === 'home') renderHome();
@@ -1120,7 +1125,7 @@ async function testKey() {
 async function resetData() {
   if (!window.confirm('Delete your resume, targets, interview plans, skill results, lessons, stories, history and API key from this browser?')) return;
   try { if (dbReady) await DB.wipe(); } catch (e) { /* ignore */ }
-  try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(API_KEY_STORE); } catch (e) { /* ignore */ }
+  try { localStorage.removeItem(STORE_KEY + space); localStorage.removeItem(API_KEY_STORE + space); } catch (e) { /* ignore */ }
   state = structuredClone(DEFAULTS);
   if (dbReady) { loadTargets(); loadGaps(); }
   save();
@@ -1351,126 +1356,6 @@ function renderDbStatus() {
   if (!dbReady) { el.textContent = 'Document DB not loaded — reload the page when you are online.'; return; }
   const nT = DB.all('target:').length, nG = DB.all('gap:').length;
   el.textContent = 'Document DB ready · ' + nT + ' target' + (nT === 1 ? '' : 's') + ' · ' + nG + ' gap report' + (nG === 1 ? '' : 's');
-}
-
-/* ---------------- account & sync (Netlify function /api/account) ---------------- */
-const ACCOUNT_KEY = 'interviewprep.account';
-
-function getAccount() {
-  try { return JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null') || null; } catch (e) { return null; }
-}
-function setAccount(a) {
-  try { if (a) localStorage.setItem(ACCOUNT_KEY, JSON.stringify(a)); else localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* ignore */ }
-}
-
-async function accountApi(action, opts = {}) {
-  const acct = getAccount();
-  const headers = { 'Content-Type': 'application/json' };
-  if (acct && acct.token) headers.Authorization = 'Bearer ' + acct.token;
-  let res;
-  try {
-    res = await fetch('/.netlify/functions/account?action=' + encodeURIComponent(action), {
-      method: opts.method || (opts.body ? 'POST' : 'GET'),
-      headers,
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
-  } catch (e) {
-    throw new Error('Could not reach the account server. Check your connection and try again.');
-  }
-  let data = {};
-  try { data = await res.json(); } catch (e) { /* ignore */ }
-  if (!res.ok) throw new Error(data.error || 'Could not reach the account server. Check your connection and try again.');
-  return data;
-}
-
-async function accountAuth(kind) {
-  const email = ($('#acct-email').value || '').trim();
-  const password = $('#acct-password').value || '';
-  if (!email || !password) { setErr('account-err', 'Enter your email and a password (6+ characters).'); return; }
-  setBusy(kind === 'signup' ? 'Creating your account…' : 'Signing in…');
-  try {
-    const r = await accountApi(kind, { body: { email, password } });
-    setAccount({ token: r.token, email: r.email });
-    renderAccount();
-    toast(kind === 'signup' ? 'Account created — you are signed in.' : 'Signed in as ' + r.email);
-  } catch (e) {
-    setErr('account-err', e.message || String(e));
-  } finally {
-    setBusy('');
-  }
-}
-
-async function accountSignOut() {
-  try { await accountApi('logout', { method: 'POST' }); } catch (e) { /* ignore */ }
-  setAccount(null);
-  renderAccount();
-  toast('Signed out.');
-}
-
-async function accountUpload() {
-  if (!getAccount()) return;
-  setBusy('Uploading your data…');
-  try {
-    const docs = DB.exportDocs().map((d) => {
-      if (d._id === 'state' && d.data && typeof d.data.resumeText === 'string') {
-        d.data.resumeText = scrubPii(d.data.resumeText);   // personal details never leave the browser
-        d.data.resumeName = '';
-      }
-      return d;
-    });
-    const r = await accountApi('save', { body: { docs } });
-    setErr('account-err', '');
-    const n = r.saved || docs.length;
-    toast('Uploaded ' + n + ' document' + (n === 1 ? '' : 's') + ' to your account.');
-  } catch (e) {
-    setErr('account-err', e.message || String(e));
-  } finally {
-    setBusy('');
-  }
-}
-
-async function accountDownload() {
-  if (!getAccount()) return;
-  setBusy('Downloading your data…');
-  try {
-    const r = await accountApi('load');
-    if (!r.docs || !r.docs.length) { setErr('account-err', 'Nothing is saved on your account yet — upload your data first.'); return; }
-    await DB.importDocs(r.docs);
-    setErr('account-err', '');
-    toast('Restored ' + r.docs.length + ' documents — reloading…');
-    setTimeout(() => location.reload(), 700);
-  } catch (e) {
-    setErr('account-err', e.message || String(e));
-  } finally {
-    setBusy('');
-  }
-}
-
-function renderAccount() {
-  const el = $('#account-body');
-  if (!el) return;
-  const acct = getAccount();
-  if (acct) {
-    el.innerHTML = `
-      <p class="small">Signed in as <strong>${esc(acct.email)}</strong></p>
-      <div class="row">
-        <button class="btn primary" data-act="acct-upload">Upload my data</button>
-        <button class="btn ghost" data-act="acct-download">Download my data</button>
-        <button class="btn ghost" data-act="acct-signout">Sign out</button>
-      </div>
-      <p class="err" id="account-err" hidden></p>`;
-  } else {
-    el.innerHTML = `
-      <label for="acct-email">Email</label>
-      <input id="acct-email" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com">
-      <label for="acct-password">Password (6+ characters)</label>
-      <input id="acct-password" type="password" autocomplete="current-password" placeholder="••••••••">
-      <div class="row">
-        <button class="btn primary" data-act="acct-signup">Create account</button>
-        <button class="btn ghost" data-act="acct-signin">Sign in</button>
-      </div>
-      <p class="err" id="account-err" hidden></p>`;
-  }
 }
 
 /* ---------------- skill ranking + skill practice (quiz) ---------------- */
@@ -1798,8 +1683,8 @@ function onClick(e) {
     case 'quiz-close': ui.quiz = null; renderQuiz(); break;
     case 'job-filter': ui.jobFilter = actEl.dataset.filter || 'all'; renderJobs(); break;
     case 'db-export': DB.exportFile().catch((e) => toast(e.message || String(e), 'err')); break;
-    case 'acct-signup': accountAuth('signup'); break;
-    case 'acct-signin': accountAuth('login'); break;
+    case 'auth-switch': setAuthMode(authMode === 'signup' ? 'login' : 'signup'); break;
+    case 'edit-about': ui.editAbout = true; renderAbout(); $('#u-name').focus(); break;
     case 'acct-signout': accountSignOut(); break;
     case 'acct-upload': accountUpload(); break;
     case 'acct-download': accountDownload(); break;
@@ -1824,6 +1709,10 @@ function onClick(e) {
     case 'mic': toggleRecording(); break;
     case 'submit-answer': submitAnswer(); break;
     case 'explain': explainTopic(); break;
+    case 'motion': motionExplain().catch((err) => toast(err.message || String(err), 'err')); break;
+    case 'motion-play': if (Motion.playing) Motion.pause(); else Motion.play(); break;
+    case 'motion-back': Motion.pause(); Motion.show(Motion.i - 1, false); break;
+    case 'motion-next': Motion.pause(); Motion.show(Motion.i + 1, true); break;
     case 'replay-explainer':
       if (ui.quiz && ui.quiz.explainer) renderQuiz(); else renderPractice();
       break;
@@ -1838,7 +1727,8 @@ function onClick(e) {
 
 function onInput(e) {
   const t = e.target;
-  if (t.id === 'resume-text') { state.resumeText = t.value; save(); }
+  if (t.id === 'resume-text') { state.resumeText = t.value; save(); clearTimeout(ui.guardTimer); ui.guardTimer = setTimeout(renderGuard, 400); }
+  else if (t.id === 't-role') { t.dataset.touched = '1'; }
   else if (t.id === 'p-role') { state.practiceDraft.role = t.value; save(); }
   else if (t.id === 'p-company') { state.practiceDraft.company = t.value; save(); }
   else if (t.id === 'p-jd') { state.practiceDraft.jd = t.value; save(); }
@@ -1849,6 +1739,7 @@ function onInput(e) {
 function onChange(e) {
   const t = e.target;
   if (onPlatformChange(t)) return;
+  if (t.id === 'motion-voice') { Motion.voice = t.checked; if (!t.checked) stopSpeaking(); return; }
   if (t.id === 'sel-lang') { state.language = t.value; state.langs = langsFrom(t.value, state.langs); save(); renderPlatformSettings(); renderStudio(); }
   else if (t.id === 'sel-voice') { state.voice = t.value; save(); }
   else if (t.id === 'chk-autospeak') { state.autospeak = t.checked; save(); }
@@ -1867,9 +1758,16 @@ async function init() {
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
+  document.addEventListener('submit', (e) => { if (e.target.id === 'auth-form') submitAuth(e); else if (e.target.id === 'about-form') saveAbout(e); });
   ['mouseover', 'focusin'].forEach((ev) => document.addEventListener(ev, chartTip));
 
   registerSW();   // before any await — the page's load event may already have fired
+
+  const acct = getAccount();
+  if (!acct) { openGate(); return; }
+  space = accountSpace(acct.email);
+  document.body.classList.remove('gated');
+  confirmSession();
 
   const hash = location.hash.replace('#', '');
   showTab(TABS.includes(hash) ? hash : 'home');
@@ -1879,7 +1777,7 @@ async function init() {
   });
 
   try {
-    await DB.init();
+    await DB.init(space);
     dbReady = true;
   } catch (e) {
     dbFailed = true;
@@ -1890,11 +1788,11 @@ async function init() {
 
   if (dbReady) {
     try {
-      const old = localStorage.getItem(STORE_KEY);
+      const old = localStorage.getItem(STORE_KEY + space);
       if (old && !DB.kvGet('state', null)) {
         state = Object.assign(state, JSON.parse(old), { apiKey: state.apiKey });
         save();
-        localStorage.removeItem(STORE_KEY);
+        localStorage.removeItem(STORE_KEY + space);
       }
     } catch (e) { /* ignore */ }
   }
@@ -1903,6 +1801,7 @@ async function init() {
   loadGaps();
   loadSkills();
   render();
+  prefillTarget();
 
 }
 

@@ -14,4 +14,15 @@ async function openTab(page, name) {
     b.click();
   }, name);
 }
-module.exports = { CHROME, BASE, SHOTS, openTab };
+/* Creates an account through the real form and waits for the app to open. */
+let people = 0;
+async function signUp(page, email = 'person' + process.pid + '-' + (++people) + '@example.com', password = 'secret123') {
+  await page.waitForSelector('#gate:not([hidden]) #auth-form');
+  await page.evaluate(() => { if (authMode !== 'signup') setAuthMode('signup'); });
+  await page.type('#auth-email', email);
+  await page.type('#auth-password', password);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.$eval('#auth-submit', (e) => e.click())]);
+  await page.waitForFunction(() => DB.isReady() && !document.body.classList.contains('gated'));
+  return { email, password };
+}
+module.exports = { CHROME, BASE, SHOTS, openTab, signUp };

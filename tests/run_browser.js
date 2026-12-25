@@ -8,7 +8,7 @@ const SUITES = ['test_app.js', 'test_platform.js', 'smoke_desktop.js'];
   const server = await serve(0);
   const env = Object.assign({}, process.env, { BASE: 'http://localhost:' + server.address().port + '/' });
   const codes = await Promise.all(SUITES.map((f) => new Promise((done) => {
-    const p = spawn(process.execPath, [path.join(__dirname, f)], { env });
+    const p = spawn(process.execPath, ['--experimental-require-module', '--no-warnings', path.join(__dirname, f)], { env });
     let out = '';
     const keep = (d) => { out += d; };
     p.stdout.on('data', keep); p.stderr.on('data', keep);

@@ -7,18 +7,21 @@ const fs = require('fs');
 const path = require('path');
 const { Sarvam } = require('../js/sarvam.js');
 const { Integrations } = require('../js/integrations.js');
-const { handler } = require('../netlify/functions/sarvam.js');
+const { handle } = require('../api/sarvam.js');
+const { useStore, localStore } = require('../server/store.js');
 
 const KEY = process.env.SARVAM_API_KEY || '';
 const OUT = path.join(__dirname, '..', 'data', 'sarvam-verification.json');
 const PHRASE = 'I led a small team and reduced the monthly reporting time by forty percent.';
 
 /* Document AI and Dubbing calls go through the same server function as in the app. */
+const SESSION = 'a'.repeat(48);   // a throwaway sign-in in memory, for the server function
 async function viaHandler(url, init) {
   if (!String(url).startsWith('/')) return fetch(url, init);
   const req = new Request('http://localhost' + url, { method: init.method, headers: init.headers, body: init.body });
   const body = init.body ? Buffer.from(await req.arrayBuffer()) : null;
-  const r = await handler({ httpMethod: init.method, headers: Object.fromEntries(req.headers), queryStringParameters: Object.fromEntries(new URL(req.url).searchParams), body: body && body.toString('base64'), isBase64Encoded: true });
+  const headers = Object.assign(Object.fromEntries(req.headers), { authorization: 'Bearer ' + SESSION });
+  const r = await handle({ method: init.method, headers, query: Object.fromEntries(new URL(req.url).searchParams), body });
   return new Response(r.body, { status: r.statusCode, headers: r.headers });
 }
 
@@ -69,6 +72,9 @@ const TESTS = {
 const SKIP = { studio: 'Not run: add --dub', agents: 'Not run: needs a browser, a microphone and your own agent' };
 
 (async () => {
+  const store = localStore();
+  useStore(store);
+  await store.set('session:' + SESSION, { email: 'verify@localhost' });
   Sarvam.configure({ getKey: () => KEY, fetch: viaHandler });
   const results = {};
   await Promise.all(Integrations.LIST.filter((x) => x.kind === 'runtime').map(async ({ id }) => {

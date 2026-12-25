@@ -8,9 +8,9 @@
 <meta name="theme-color" content="#0f0f10">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=53">
+<link rel="stylesheet" href="styles.css?v=60">
 </head>
-<body>
+<body class="gated">
 
 <div id="busy" class="busybar" hidden></div>
 
@@ -36,13 +36,13 @@
 
 <main id="main">
 
-  <!-- HOME -->
-  <section class="panel" id="tab-home" data-panel="home">
+  <!-- SIGNED OUT -->
+  <section id="gate" hidden>
     <div class="hero">
       <div><p class="kicker">Mock interviews in 11 languages</p>
       <h1>Say it <em>out loud</em> before it <span class="ringed">counts<svg viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M64 4C28 2 4 14 5 31c1 17 28 25 58 24 32-1 53-12 52-28C114 12 88 4 50 7"/></svg></span></h1>
       <p>Rehearse the rounds your target company is likely to run, in English, हिन्दी, தமிழ் or eight more languages. Stumble here, where nobody is taking notes.</p>
-      <div class="row"><button class="btn primary" data-act="go" data-tab="practice">Start talking</button><button class="btn ghost" data-act="go" data-tab="targets">Pick a company</button></div></div>
+      </div>
       <div class="art"><svg viewBox="0 0 520 390" aria-hidden="true" fill="none" stroke="#0f0f10" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="262" cy="196" r="142" fill="#f26a1b" stroke="none"/>
         <!-- candidate -->
@@ -70,6 +70,30 @@
         <g fill="#0f0f10" stroke="none" font-family="Red Hat Display, Nirmala UI, Noto Sans, sans-serif" font-weight="800" text-anchor="middle"><text x="99" y="114" font-size="38">Aa</text><text x="430" y="90" font-size="40">अ</text><text x="441" y="206" font-size="32" fill="#fff">தி</text></g>
       </svg></div>
     </div>
+    <div class="gatecols">
+      <form class="card" id="auth-form" novalidate>
+        <h2 id="auth-title">Create your account</h2>
+        <label for="auth-email">Email</label>
+        <input id="auth-email" type="email" autocomplete="email" spellcheck="false" required>
+        <label for="auth-password">Password</label>
+        <input id="auth-password" type="password" autocomplete="new-password" required>
+        <p class="muted small" id="auth-hint">At least 8 characters. There is no password reset yet, so keep it somewhere safe.</p>
+        <p class="err" id="auth-err" hidden></p>
+        <div class="row"><button class="btn primary" id="auth-submit" type="submit">Create account</button><button class="btn ghost" type="button" id="auth-switch" data-act="auth-switch">I already have an account</button></div>
+      </form>
+      <ul class="inside">
+        <li><b>A plan for each company</b><span>Its own rounds, its own skills, its own score.</span></li>
+        <li><b>Your answer, repaired in front of you</b><span>Watch each weak phrase get replaced by a stronger one.</span></li>
+        <li><b>Openings read against your resume</b><span>With the reason each one fits, and what is missing.</span></li>
+        <li><b>Your contact details stay home</b><span>Name, phone and address are cut from text before the AI sees it.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- HOME -->
+  <section class="panel" id="tab-home" data-panel="home" hidden>
+    <header class="pagehead"><h1 id="home-hello">Hello</h1><p id="home-sub"></p></header>
+    <div class="card" id="home-about"></div>
     <div class="card" id="home-journeys" hidden></div>
     <div id="home-start"><h2>Six steps to your first interview</h2><ol class="checklist" id="home-checklist"></ol></div>
     <div class="card" id="home-readiness" aria-live="polite"></div>
@@ -97,6 +121,7 @@
       </div>
       <p class="err" id="resume-err" hidden></p>
     </div>
+    <div class="card" id="guard-card"></div>
     <div class="card" id="profile-card" hidden></div>
     <div class="card"><h2>Only have a photo of it?</h2>
       <p class="muted">Sarvam Document AI reads scans, phone photos and certificates. It needs the whole file, so your personal details go to Sarvam too. You check every line before it is saved.</p>
@@ -113,12 +138,13 @@
     <header class="pagehead"><h1>Who is hiring</h1><p>Live openings, with the closest match to your resume at the top.</p></header>
     <div class="card">
       <h2>Live openings for you</h2>
-      <p class="muted">These come from three public job feeds. Listings go stale, so check the employer’s own page before you apply.</p>
+      <p class="muted">We search the job sites below, then Sarvam 105B reads the closest openings against your resume. The fit score is an AI estimate, and listings go stale, so check the employer’s own page before you apply.</p>
       <div class="row">
         <button class="btn primary" data-act="find-jobs">Find jobs matching my resume</button>
       </div>
       <p class="err" id="jobs-err" hidden></p>
       <p class="muted small" id="jobs-meta"></p>
+      <ul class="sources" id="jobs-sources"></ul>
       <div class="chips" id="jobs-chips"></div>
     </div>
     <div class="card" id="jobs-links" hidden></div>
@@ -292,7 +318,7 @@
     </div>
     <div class="card" id="account-card">
       <h3>Account &amp; sync</h3>
-      <p class="muted small">Sign in to move your data to another device. Personal details are cut from your resume before upload. Your interview answers and stories go up as you gave them. Your Sarvam API key is never uploaded.</p>
+      <p class="muted small">Upload a copy to move your data to another device. Your name and contact details are cut from your resume before upload. Your interview answers and stories go up as you gave them. Your Sarvam API key is never uploaded.</p>
       <div id="account-body"></div>
     </div>
     <div class="card">
@@ -321,15 +347,18 @@
 <noscript><p class="card">This site needs JavaScript enabled.</p></noscript>
 
 <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
-<script src="db.js?v=53"></script>
-<script src="js/sarvam.js?v=53"></script>
-<script src="js/integrations.js?v=53"></script>
-<script src="js/roles.js?v=53"></script>
-<script src="js/companies.js?v=53"></script>
-<script src="js/progress.js?v=53"></script>
-<script src="js/interview.js?v=53"></script>
-<script src="js/voice.js?v=53"></script>
-<script src="js/platform.js?v=53"></script>
-<script src="app.js?v=53"></script>
+<script src="db.js?v=60"></script>
+<script src="js/sarvam.js?v=60"></script>
+<script src="js/guard.js?v=60"></script>
+<script src="js/integrations.js?v=60"></script>
+<script src="js/roles.js?v=60"></script>
+<script src="js/companies.js?v=60"></script>
+<script src="js/progress.js?v=60"></script>
+<script src="js/interview.js?v=60"></script>
+<script src="js/motion.js?v=60"></script>
+<script src="js/voice.js?v=60"></script>
+<script src="js/platform.js?v=60"></script>
+<script src="js/home.js?v=60"></script>
+<script src="app.js?v=60"></script>
 </body>
 </html>

@@ -327,6 +327,7 @@ async function startRound(journeyId, roundId) {
   }
 }
 function openSession() {
+  Motion.pause(); Motion.i = 0;
   save();
   renderPractice();
   window.scrollTo({ top: 0 });
@@ -417,6 +418,7 @@ function answerFollowUp() {
 }
 
 async function finishSession() {
+  Motion.pause();
   const s = state.practice;
   if (!s.answers.length) { state.practice = null; save(); renderPractice(); return; }
   const avg = s.answers.reduce((a, b) => a + (Number(b.feedback && b.feedback.score) || 0), 0) / s.answers.length;
@@ -437,7 +439,7 @@ async function storeSession(s) {
   save();
   if (!dbReady) return;
   const doc = Object.assign(structuredClone(s), { _id: 'session:' + s.id, type: 'session' });
-  delete doc.explainer; delete doc.reportBusy; delete doc.reportError;
+  delete doc.explainer; delete doc.motion; delete doc.reportBusy; delete doc.reportError;
   await DB.put(doc);
 }
 
@@ -680,6 +682,7 @@ function renderPractice() {
   sess.hidden = false;
   sess.innerHTML = s.phase === 'done' ? doneHtml(s) : sessionHtml(s);
   playExplainer();
+  if ($('.motion', sess)) Motion.show(Motion.i, false);
   const plan = langPlan(s.mode || state.mode, state.langs);
   if (plan.translate && s.phase === 'ask' && state.apiKey) translateBlock('q');
 }
@@ -752,6 +755,7 @@ function sessionHtml(s) {
     const f = ans.feedback;
     const weak = (Number(f.score) || 0) < 7 || f.verdict === 'weak';
     const exp = s.explainer && s.explainer.qIndex === s.idx ? s.explainer : null;
+    const mo = s.motion && s.motion.qIndex === s.idx ? s.motion : null;
     const last = s.idx + 1 >= total;
     html += `
     <div class="card fbcard">
@@ -774,10 +778,11 @@ function sessionHtml(s) {
       <h4>Your answer</h4>
       <p class="answer-quote">${esc(ans.text)}</p>
       <div class="row">
+        ${mo ? '' : '<button class="btn" data-act="motion">Show me a better answer in motion</button>'}
         ${weak && !exp ? '<button class="btn ghost" data-act="explain">Explain this topic — animated</button>' : ''}
         <button class="btn primary" data-act="next-q">${last ? 'See my result' : 'Next question'}</button>
       </div>
-    </div>${exp ? explainerHtml(exp) : ''}`;
+    </div>${mo ? motionHtml(mo, ans.text) : ''}${exp ? explainerHtml(exp) : ''}`;
   }
   return html;
 }

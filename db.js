@@ -33,11 +33,12 @@ const DB = (() => {
     });
   }
 
-  async function init() {
+  /* space: '' or a suffix, so that each account has its own database in this browser */
+  async function init(space = '') {
     if (readyPromise) return readyPromise;
     readyPromise = (async () => {
       await loadScript();
-      db = new window.PouchDB(NAME);
+      db = new window.PouchDB(NAME + space);
       const res = await db.allDocs({ include_docs: true });
       mem = new Map(res.rows.map((r) => [r.id, r.doc]));
       ready = true;

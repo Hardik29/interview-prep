@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .netlify/
+.vercel/
+.local/
 .env
 .env.*
 tests/shots/

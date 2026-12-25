@@ -2,7 +2,7 @@
    This proves the app's logic. It does not prove that Sarvam works: that is "npm run verify:live". */
 const assert = require('node:assert/strict');
 const puppeteer = require('puppeteer-core');
-const { CHROME, BASE, SHOTS, openTab } = require('./env.js');
+const { CHROME, BASE, SHOTS, openTab, signUp } = require('./env.js');
 
 /* Runs in the page before any app code. */
 function stub() {
@@ -22,6 +22,7 @@ function stub() {
     }
     if (m.includes('interview questions for this candidate')) { const n = Number(m.match(/Write (\d+) interview/)[1]); const skill = m.match(/SKILLS FOR THIS ROLE: ([^;\n]+)/)[1]; return { questions: Array.from({ length: n }, () => ({ q: 'Question ' + (++T.n) + '?', type: 'case', why: 'Checks thinking.', skill })) }; }
     if (m.includes('Score the answer 0-10')) return { score: T.score, verdict: T.score > 7 ? 'strong' : 'weak', dimensions: [{ name: 'Structure', score: T.score }], good: ['Clear'], improve: ['Add a number'], modelAnswer: 'Model.', followUp: 'And then?', skill: m.match(/copied exactly: ([^;\n]+)/)[1].replace(/\. "subskill.*/, ''), subskill: 'basics', english: { corrected: m.includes('coach the English') ? 'I led it.' : '', tips: ['Use past tense'] } };
+    if (m.includes('ANSWER TO REPAIR')) return { steps: [{ quote: 'I led the project', kind: 'keep', why: 'You own it.', better: '' }, { quote: 'CUT the reporting  time', kind: 'vague', why: 'No scale.', better: 'I cut a [your number] hour report.' }, { quote: 'words never said', kind: 'wrong', why: 'Made up.', better: '' }, { quote: '', kind: 'missing', why: 'No result.', better: 'The team saved a day.' }], parts: [{ name: 'Action', before: 90, after: 60 }, { name: 'Result', before: 10, after: 40 }], betterAnswer: 'I led it. <img src=x onerror=window.XSS=1>' };
     if (m.includes('Write the interview report')) return { score: 6, summary: 'A fair interview.', strengths: ['Clear'], risks: ['<img src=x onerror=window.XSS=1>'], nextSteps: ['Practise'], skills: [] };
     if (m.includes('-week plan')) return { weeks: [{ title: 'Basics', tasks: [{ text: 'Study', skill: '', kind: 'learn' }, { text: 'Practise', skill: '', kind: 'practise' }] }] };
     if (m.includes('"keyPoints"')) return { title: 'Market sizing', summary: 'A short lesson.', sections: [{ heading: 'Idea', body: 'Start with the users.' }], keyPoints: ['Round numbers'], check: [{ q: 'Why?', a: 'Because.' }] };
@@ -31,7 +32,7 @@ function stub() {
   };
   window.fetch = async (input, init = {}) => {
     const url = String(input.url || input);
-    if (!url.includes('api.sarvam.ai') && !url.includes('functions/sarvam')) return real(input, init);
+    if (!url.includes('api.sarvam.ai') && !url.includes('/api/sarvam')) return real(input, init);
     const body = init.body instanceof FormData ? Object.fromEntries(init.body) : typeof init.body === 'string' ? JSON.parse(init.body) : null;
     T.calls.push({ url, body });
     if (T.fail) return json({ error: { message: 'simulated' } }, T.fail);
@@ -62,6 +63,7 @@ async function newPage(browser, width = 1280) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.evaluateOnNewDocument(stub);
   await page.goto(BASE, { waitUntil: 'networkidle0' });
+  await signUp(page);
   await page.waitForFunction(() => DB.isReady());
   await page.evaluate(() => { state.apiKey = 'stub'; state.autospeak = false; Sarvam.configure({ sleep: () => Promise.resolve() }); save(); });
   const click = (sel) => page.waitForSelector(sel, { timeout: 8000 }).then(() => page.$eval(sel, (e) => e.click()));
@@ -152,6 +154,55 @@ const TESTS = {
     assert.match(prompts.native, /Hindi/); assert.match(prompts.english, /English/);
     await page.evaluate(() => { state.mode = 'english'; state.practice = null; startPractice(); }); await until(() => state.practice);
     await click('[data-key="q"]'); await until(() => /अनुवाद/.test(document.querySelector('[data-trbox="q"]').textContent));
+  },
+  async 'the guard cleans text before it is sent, and logs only masked samples'(b) {
+    const { page, click, answer, until, shot } = await newPage(b);
+    await page.type('#u-name', 'Asha Verma'); await page.type('#u-role', 'Teacher'); await page.type('#u-city', 'Pune');
+    await click('#about-form [type="submit"]');
+    await until(() => document.querySelector('#home-hello').textContent === 'Hello, Asha');
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#t-role').value, document.querySelector('#t-loc').value, state.practiceDraft.role]), ['Teacher', 'Pune', 'Teacher']);
+    await page.evaluate(() => { T.calls = []; state.resumeText = 'Asha Verma\nasha@school.in | 98765 43210\nTaught maths for six years at City School.'; renderResume(); showTab('practice'); startPractice(); });
+    await until(() => state.practice);
+    await page.$eval('#p-answer', (e) => { e.value = 'I am Asha Verma, call me on 9876543210. I led the project and cut the reporting time.'; });
+    await click('[data-act="submit-answer"]'); await page.waitForSelector('.fbcard');
+    const sent = await page.evaluate(() => JSON.stringify(T.calls.map((c) => c.body)));
+    assert.doesNotMatch(sent, /Asha|Verma|98765|school\.in/); assert.match(sent, /\[name\].*\[phone\]/); assert.match(sent, /Taught maths/);
+    const log = await page.evaluate(() => JSON.stringify(state.guardLog));
+    assert.doesNotMatch(log, /Asha|9876/); assert.match(log, /Phone/);
+    await openTab(page, 'resume'); await shot('guard');
+  },
+  async 'motion walkthrough uses real quotes and can be stepped'(b) {
+    const { page, click, answer, until, shot } = await newPage(b);
+    await page.evaluate(() => { state.practiceDraft = { role: 'Teacher', round: 'Mixed', count: 3 }; showTab('practice'); startPractice(); });
+    await until(() => state.practice); await answer();
+    await click('[data-act="motion"]'); await page.waitForSelector('.motion');
+    await until(() => Motion.playing);
+    assert.equal(await page.evaluate(() => state.practice.motion.steps.length), 3);            // the invented quote is dropped
+    assert.deepEqual(await page.$$eval('.msaid mark', (l) => l.map((e) => e.textContent)), ['I led the project', 'cut the reporting time']);
+    await until(() => Motion.i === 1); await new Promise((r) => setTimeout(r, 1700)); await shot('motion-step');
+    await click('[data-act="motion-play"]'); assert.equal(await page.evaluate(() => Motion.playing), false);
+    await click('[data-act="motion-next"]'); await click('[data-act="motion-next"]');
+    await page.waitForSelector('.motion.ended'); await new Promise((r) => setTimeout(r, 1800)); await shot('motion-end');
+    assert.equal(await page.evaluate(() => window.XSS), undefined);
+    await click('[data-act="next-q"]'); await until(() => state.practice.phase === 'ask' && !document.querySelector('.motion'));
+  },
+  async 'accounts keep separate data, and signing out closes the app'(b) {
+    const { page, click, until } = await newPage(b);
+    const leave = async () => { await openTab(page, 'settings'); await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), click('[data-act="acct-signout"]')]); await page.waitForSelector('#gate:not([hidden])'); };
+    await page.evaluate(() => { state.resumeText = 'first person resume'; save(); });
+    const first = await page.evaluate(() => getAccount().email);
+    await leave();
+    assert.equal(await page.evaluate(() => { location.hash = '#resume'; return [...document.querySelectorAll('.panel')].every((p) => p.hidden); }), true);
+    await signUp(page);
+    assert.deepEqual(await page.evaluate(() => [state.resumeText, state.apiKey]), ['', '']);
+    await leave();
+    await page.type('#auth-email', first); await page.type('#auth-password', 'wrong-password'); await click('#auth-submit');
+    await until(() => /Wrong email or password/.test(document.querySelector('#auth-err').textContent));
+    await page.$eval('#auth-password', (e) => { e.value = 'secret123'; });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), click('#auth-submit')]);
+    await until(() => DB.isReady() && state.resumeText === 'first person resume');
+    await page.evaluate(() => { const a = getAccount(); a.token = 'f'.repeat(48); setAccount(a); });   // an expired sign-in
+    await page.reload({ waitUntil: 'networkidle0' }); await until(() => /expired/.test(document.querySelector('#auth-err').textContent));
   },
   async 'lessons, dubbing and story bank'(b) {
     const { page, click, until, shot } = await newPage(b);

@@ -1,28 +1,22 @@
-/* Local server: static files plus the Sarvam server function. No packages needed.
+/* Local server: static files plus the functions in api/. No packages needed.
    Usage: npm run dev   (PORT=8080 by default)
-   Account sync needs Netlify Blobs, so it works only on Netlify or with "netlify dev". */
+   Local accounts are kept in .local/accounts.json. The browser tests keep them in memory. */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { handler } = require('../netlify/functions/sarvam.js');
+const { useStore, localStore } = require('../server/store.js');
+const API = { '/api/account': require('../api/account.js'), '/api/jobs': require('../api/jobs.js'), '/api/sarvam': require('../api/sarvam.js') };
 
 const ROOT = path.resolve(process.env.ROOT || path.join(__dirname, '..'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
-const HIDDEN = /(^|\/)(\.[^/]*|node_modules|netlify|scripts|tests)(\/|$)/;
+const HIDDEN = /(^|\/)(\.[^/]*|node_modules|netlify|api|server|scripts|tests)(\/|$)/;
 
-function serve(port) {
+function serve(port, accountFile) {
+  useStore(localStore(accountFile));
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
-      if (url.pathname === '/.netlify/functions/sarvam') {
-        const chunks = [];
-        let size = 0;
-        for await (const c of req) { size += c.length; if (size > 6 * 1024 * 1024) { res.writeHead(413).end(); req.destroy(); return; } chunks.push(c); }
-        const r = await handler({ httpMethod: req.method, headers: req.headers, queryStringParameters: Object.fromEntries(url.searchParams), body: chunks.length ? Buffer.concat(chunks).toString('base64') : null, isBase64Encoded: true });
-        res.writeHead(r.statusCode, r.headers).end(r.body);
-        return;
-      }
-      if (url.pathname.startsWith('/.netlify/functions/')) { res.writeHead(501, { 'Content-Type': 'application/json' }).end('{"error":"This function runs only on Netlify."}'); return; }
+      if (API[url.pathname]) { await API[url.pathname](req, res); return; }
       const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
       const file = path.resolve(ROOT, rel);
       if (HIDDEN.test(rel.replace(/\\/g, '/')) || !file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404).end('Not found'); return; }
@@ -34,4 +28,7 @@ function serve(port) {
 }
 
 module.exports = { serve };
-if (require.main === module) serve(Number(process.env.PORT) || 8080).then((s) => console.log('Interview Prep: http://localhost:' + s.address().port), (e) => { console.error(e.message); process.exit(1); });
+if (require.main === module) {
+  try { process.loadEnvFile(path.join(ROOT, '.env')); } catch (e) { /* no .env file */ }
+  serve(Number(process.env.PORT) || 8080, path.join(ROOT, '.local', 'accounts.json')).then((s) => console.log('Interview Prep: http://localhost:' + s.address().port), (e) => { console.error(e.message); process.exit(1); });
+}

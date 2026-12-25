@@ -1,7 +1,7 @@
 const puppeteer = require('puppeteer-core');
 const path = require('path');
 
-const { CHROME, BASE, SHOTS, openTab } = require('./env.js');
+const { CHROME, BASE, SHOTS, openTab, signUp } = require('./env.js');
 const consoleMsgs = [];
 
 const RESUME = `HARDIK SINGH
@@ -157,6 +157,7 @@ const stub = `(() => {
         else if (last.includes('Explain the concept they need to understand')) out = JSON.stringify(${JSON.stringify(EXPLAINER)});
         else if (last.includes('Compare the resume with the target')) out = JSON.stringify(${JSON.stringify(GAP)}); else if (last.includes('List the 10-14 most important skills')) out = JSON.stringify(${JSON.stringify(ROLE_REQ)}); else if (last.includes('What is trending for this role in India right now')) out = JSON.stringify(${JSON.stringify(TREND)}); else if (last.includes('Explain the topic behind this question')) out = JSON.stringify(${JSON.stringify(EXPLAINER)}); else if (last.includes("CANDIDATE'S ANSWER:")) { window.__evalCount = (window.__evalCount || 0) + 1; out = JSON.stringify(window.__evalCount === 1 ? Object.assign({}, ${JSON.stringify(FEEDBACK)}, { score: 4.5, verdict: "weak" }) : ${JSON.stringify(FEEDBACK)}); }
         else if (last.includes('Write ') && last.includes('interview questions')) out = JSON.stringify(${JSON.stringify(QUESTIONS)});
+        else if (last.includes('Rate every opening')) out = JSON.stringify({ jobs: [{ n: 1, fit: 82, why: 'Built 12 dashboards.', missing: 'dbt' }, { n: 2, fit: 91, why: 'SQL at scale.', missing: '' }, { n: 99, fit: 5, why: '', missing: '' }] });
         else if (last.includes('Read this resume and summarise')) out = JSON.stringify(${JSON.stringify(PROFILE)});
         return json({ id: 'x', model: body.model, choices: [{ index: 0, message: { role: 'assistant', content: out }, finish_reason: 'stop' }] });
       }
@@ -164,28 +165,6 @@ const stub = `(() => {
       if (url.endsWith('/text-to-speech')) { (window.__tts = window.__tts || []).push(JSON.parse(init.body)); return json({ audios: [WAV] }); }
       if (url.endsWith('/v2/systemone')) return json({ answers: { skill: { choice: 's0', probabilities: { s0: 0.9 } }, on_topic: { noul: 0.9 }, evidence: { noul: 0.7 }, quality: { score: 2 } } });
       return new Response('{}', { status: 404 });
-    }
-    if (url.includes('/.netlify/functions/account')) {
-      const action = new URL(url, location.href).searchParams.get('action');
-      const st = window.__acct = window.__acct || { users: {}, tokens: {}, data: {} };
-      const auth = (init && init.headers && (init.headers.Authorization || init.headers.authorization)) || '';
-      const token = auth.replace('Bearer ', '');
-      const email = st.tokens[token];
-      const body = init && init.body ? JSON.parse(init.body) : {};
-      const jerr = (obj, code) => new Response(JSON.stringify(obj), { status: code, headers: { 'Content-Type': 'application/json' } });
-      if (action === 'signup' || action === 'login') {
-        const e = String(body.email || '').toLowerCase();
-        if (action === 'signup') { if (st.users[e]) return jerr({ error: 'exists' }, 409); st.users[e] = body.password; }
-        else if (st.users[e] !== body.password) return jerr({ error: 'Wrong password.' }, 401);
-        const t = 'tok_' + Math.random().toString(36).slice(2);
-        st.tokens[t] = e;
-        return json({ token: t, email: e });
-      }
-      if (!email) return jerr({ error: 'Not signed in.' }, 401);
-      if (action === 'save') { st.data[email] = body.docs || []; return json({ ok: true, saved: (body.docs || []).length }); }
-      if (action === 'load') return json({ docs: st.data[email] || [] });
-      if (action === 'logout') { delete st.tokens[token]; return json({ ok: true }); }
-      return jerr({ error: 'unknown' }, 400);
     }
     if (url.includes('arbeitnow.com')) return json(${JSON.stringify(ARBEITNOW)});
     if (url.includes('remotive.com')) return json(${JSON.stringify(REMOTIVE)});
@@ -201,7 +180,7 @@ const stub = `(() => {
     protocolTimeout: 120000,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   });
-  const page = await browser.newPage();
+  const page = await (await browser.createBrowserContext()).newPage();   // a private window has no "save password" bubble to steal the keyboard
   page.on('dialog', (d) => d.accept());
   await page.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await page.evaluateOnNewDocument(stub);
@@ -220,6 +199,7 @@ const stub = `(() => {
   };
 
   await page.goto(BASE, { waitUntil: 'networkidle0' });
+  const me = await signUp(page, 'hardik@example.com');
   await page.waitForSelector('#home-checklist li');
   log('HOME checklist items:', await page.$$eval('#home-checklist li', (els) => els.length));
   await shot('01-home-empty');
@@ -248,6 +228,9 @@ const stub = `(() => {
   await page.waitForSelector('.job', { timeout: 20000 });
   const jobTitles = await page.$$eval('.job h3', (els) => els.map((e) => e.textContent));
   log('JOB TITLES:', JSON.stringify(jobTitles));
+  const fits = await page.$$eval('.job .fit b', (els) => els.map((e) => Number(e.textContent)));
+  if (fits.join() !== '91,82') throw new Error('Jobs are not sorted by fit: ' + fits);
+  log('job sites:', await page.$eval('#jobs-sources', (e) => e.textContent));
   log('jobs meta:', await page.$eval('#jobs-meta', (e) => e.textContent));
   log('official links:', await page.$$eval('#jobs-links a', (els) => els.map((e) => e.textContent + ' -> ' + e.href).join('\n   ')));
   log('jobs-err hidden?', await page.$eval('#jobs-err', (e) => e.hidden));
@@ -395,27 +378,22 @@ const stub = `(() => {
   // ---- account: sign up, upload, sign out, sign in, download ----
   await openTab(page, 'settings');
   await sleep(200);
-  await page.type('#acct-email', 'hardik@example.com');
-  await page.type('#acct-password', 'secret123');
-  await tap('[data-act="acct-signup"]');
-  await page.waitForFunction(() => document.querySelector('#account-body').textContent.includes('Signed in as'), { timeout: 10000 });
-  log('signed up:', (await page.$eval('#account-body', (e) => e.textContent.replace(/\s+/g, ' ').trim())).slice(0, 60));
   await tap('[data-act="acct-upload"]');
   await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Uploaded'), { timeout: 10000 });
   log('upload toast:', await page.$eval('#toast', (e) => e.textContent));
-  log('uploaded state doc resumeText scrubbed:', await page.evaluate(() => {
-    const docs = (window.__acct && window.__acct.data && window.__acct.data['hardik@example.com']) || [];
-    const st = docs.find((d) => d._id === 'state');
-    const t = st && st.data ? st.data.resumeText : '';
-    return JSON.stringify({ hasEmail: /@/.test(t), hasPhone: /90000/.test(t), hasName: /HARDIK SINGH/.test(t), keepsSQL: /SQL/.test(t), len: t.length });
-  }));
-  await tap('[data-act="acct-signout"]');
-  await page.waitForSelector('[data-act="acct-signin"]', { timeout: 10000 });
-  log('signed out -> form back:', await page.$eval('#account-body', (e) => e.textContent.includes('Create account')));
-  await page.type('#acct-email', 'hardik@example.com');
-  await page.type('#acct-password', 'secret123');
-  await tap('[data-act="acct-signin"]');
-  await page.waitForFunction(() => document.querySelector('#account-body').textContent.includes('Signed in as'), { timeout: 10000 });
+  const saved = await page.evaluate(async () => {
+    const st = (await accountApi('load')).docs.find((d) => d._id === 'state');
+    return st.data.resumeText;
+  });
+  if (/@|90000|HARDIK/.test(saved) || !/SQL/.test(saved)) throw new Error('Uploaded resume is not clean');
+  log('uploaded resume is clean:', saved.length, 'characters');
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), tap('[data-act="acct-signout"]')]);
+  await page.waitForSelector('#gate:not([hidden])');
+  await page.type('#auth-email', me.email);
+  await page.type('#auth-password', me.password);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), tap('#auth-submit')]);
+  await page.waitForFunction(() => DB.isReady());
+  await openTab(page, 'settings');
   log('signed back in:', await page.$eval('#account-body strong', (e) => e.textContent));
   await tap('[data-act="acct-download"]');
   await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Restored'), { timeout: 10000 });

@@ -13,7 +13,7 @@ const missing = local.filter((f) => !fs.existsSync(path.join(ROOT, f)));
 if (missing.length) { console.error('index.html links to missing files: ' + missing.join(', ')); process.exit(1); }
 
 const scripts = local.filter((f) => f.endsWith('.js'))
-  .concat(fs.readdirSync(path.join(ROOT, 'netlify/functions')).filter((f) => f.endsWith('.js')).map((f) => 'netlify/functions/' + f));
+  .concat(...['api', 'server'].map((d) => fs.readdirSync(path.join(ROOT, d)).map((f) => d + '/' + f)));
 scripts.forEach((f) => execFileSync(process.execPath, ['--check', path.join(ROOT, f)], { stdio: 'inherit' }));
 
 fs.rmSync(DIST, { recursive: true, force: true });

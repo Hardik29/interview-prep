@@ -2,18 +2,16 @@
    Document AI and the Content Studio Dubbing API.
 
    - The caller sends their own Sarvam key. No key is stored, logged or read from the environment.
+   - The caller must be signed in to the site.
    - Only the operations below are reachable. The caller never supplies a URL. */
+const { json, serve, sessionFor } = require('../server/http.js');
+
 const API = 'https://api.sarvam.ai';
 const DUB = API + '/dubbing';
 const MAX_BYTES = 4.6 * 1024 * 1024;
 const ID_RE = /^[A-Za-z0-9_-]{4,100}$/;
 const DUB_LANGS = new Set(['en-IN', 'hi-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'or-IN', 'pa-IN', 'ta-IN', 'te-IN', 'as-IN']);
 
-const json = (statusCode, obj) => ({
-  statusCode,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-  body: typeof obj === 'string' ? obj : JSON.stringify(obj),
-});
 const fail = (code, message) => json(code, { error: { message } });
 
 async function pass(res) {
@@ -22,11 +20,8 @@ async function pass(res) {
   return json(res.status, text);
 }
 
-exports.handler = async (event) => {
-  const h = {};
-  Object.entries(event.headers || {}).forEach(([k, v]) => { h[k.toLowerCase()] = v; });
-  const q = event.queryStringParameters || {};
-  const post = event.httpMethod === 'POST';
+async function handle({ method, headers: h, query: q, body }) {
+  const post = method === 'POST';
 
   // Same-origin only: this is not a public relay.
   if (h.origin) {
@@ -34,12 +29,12 @@ exports.handler = async (event) => {
     try { host = new URL(h.origin).host; } catch (e) { /* bad origin */ }
     if (host !== h.host) return fail(403, 'Cross-site calls are not allowed.');
   }
+  if (!(await sessionFor(h))) return fail(401, 'Sign in to use this feature.');
   const key = h['api-subscription-key'];
   if (!key) return fail(401, 'Add your Sarvam API key in Settings first.');
   const auth = { 'api-subscription-key': key };
   const call = (url, opts = {}) => fetch(url, Object.assign({ signal: AbortSignal.timeout(24000) }, opts, { headers: Object.assign({}, auth, opts.headers) }));
 
-  const body = event.body ? Buffer.from(event.body, event.isBase64Encoded ? 'base64' : 'utf8') : null;
   if (body && body.length > MAX_BYTES) return fail(413, 'Use a file under 4 MB.');
 
   try {
@@ -94,4 +89,7 @@ exports.handler = async (event) => {
     const slow = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
     return fail(slow ? 504 : 502, slow ? 'Sarvam took too long to answer.' : 'Could not reach Sarvam.');
   }
-};
+}
+
+module.exports = serve(handle);
+module.exports.handle = handle;

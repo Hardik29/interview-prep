@@ -76,6 +76,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   try {
     await page.goto(BASE, { waitUntil: 'networkidle0' });
+    await require('./env.js').signUp(page);
     await page.waitForSelector('#home-checklist li');
 
     // 1) paste API key + test

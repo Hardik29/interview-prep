@@ -43,7 +43,9 @@ const Sarvam = (() => {
     getKey: () => '',
     getChatModel: () => MODELS.chat,
     onResult: () => {},              // (product, ok, detail): feeds the capability page
-    proxy: '/.netlify/functions/sarvam',
+    guard: (text) => text,           // removes personal details from every string before it is sent (js/guard.js)
+    proxy: '/api/sarvam',
+    proxyHeaders: () => ({}),        // the site's own sign-in, for the server function only
     fetch: (...a) => fetch(...a),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
@@ -80,14 +82,24 @@ const Sarvam = (() => {
     return 800 * Math.pow(2, attempt);
   }
 
-  /* Every call goes through here: key check, timeout, retry on 429 and 5xx, readable errors. */
+  /* The guard sees every string in a request body, whatever product it is for.
+     Audio and files cannot be filtered here: the app says so where they are used. */
+  function guarded(value, product) {
+    if (typeof value === 'string') return cfg.guard(value, product);
+    if (Array.isArray(value)) return value.map((v) => guarded(v, product));
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, guarded(v, product)]));
+    return value;
+  }
+
+  /* Every call goes through here: personal-data guard, key check, timeout, retry on 429 and 5xx, readable errors. */
   async function request(product, url, opts = {}) {
     const key = cfg.getKey();
     if (!opts.noKey && !key) throw new ApiError('Add your Sarvam API key in Settings first.', 0);
     const headers = Object.assign({}, opts.headers);
     if (!opts.noKey) headers['api-subscription-key'] = key;
     let body = opts.body;
-    if (opts.json) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.json); }
+    if (opts.json) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(guarded(opts.json, product)); }
+    else if (body instanceof FormData) Array.from(body.entries()).forEach(([k, v]) => { if (typeof v === 'string') body.set(k, cfg.guard(v, product)); });
     const retries = opts.retries == null ? 2 : opts.retries;
 
     for (let attempt = 0; ; attempt++) {
@@ -327,12 +339,12 @@ const Sarvam = (() => {
 
   /* ---------------- through the site's server function ----------------
      Document AI and Dubbing send no CORS headers for the API key, so a browser cannot call
-     them. netlify/functions/sarvam.js forwards these calls. It stores nothing. */
+     them. api/sarvam.js forwards these calls. It stores nothing. */
   async function viaProxy(product, op, params, opts = {}) {
     const qs = new URLSearchParams(Object.assign({ op }, params));
     let res;
     try {
-      res = await request(product, cfg.proxy + '?' + qs, Object.assign({ timeout: 60000 }, opts));
+      res = await request(product, cfg.proxy + '?' + qs, Object.assign({ timeout: 60000 }, opts, { headers: Object.assign({}, opts.headers, cfg.proxyHeaders()) }));
     } catch (e) {
       if (e.status === 404 || e.status === 405 || e.status === 501) throw new ApiError('This feature needs the site’s server function. Run "npm run dev" locally or open the deployed site.', e.status);
       throw e;
@@ -342,7 +354,7 @@ const Sarvam = (() => {
     return res.json();
   }
 
-  const MAX_UPLOAD = 4 * 1024 * 1024;   // Netlify Functions accept about 4.5 MB of binary data
+  const MAX_UPLOAD = 4 * 1024 * 1024;   // Vercel Functions accept request bodies up to 4.5 MB
 
   async function extractDocument(file, schema, opts = {}) {
     if (file.size > MAX_UPLOAD) throw new ApiError('Use a file under 4 MB for Document AI.', 0);
