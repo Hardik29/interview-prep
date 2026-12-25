@@ -1,7 +1,7 @@
 /* Every section at phone, tablet and desktop width: visible, no sideways scroll, no console errors, named controls. */
 const puppeteer = require('puppeteer-core');
 const { CHROME, BASE, SHOTS, openTab, signUp } = require('./env.js');
-const TABS = ['home', 'practice', 'targets', 'skills', 'resume', 'jobs', 'studio', 'history', 'sarvam', 'settings'];
+const TABS = ['home', 'practice', 'targets', 'skills', 'jobs', 'studio', 'history', 'sarvam', 'settings'];
 (async () => {
   const b = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const problems = [];

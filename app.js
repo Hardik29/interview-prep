@@ -61,7 +61,7 @@ const DEFAULTS = {
   voiceAgent: { org: '', workspace: '', app: '' },
   sarvamLog: {},
   prismStats: { n: 0, close: 0 },
-  user: { name: '', role: '', level: '', city: '', date: '', savedAt: 0 },
+  user: { name: '', role: '', level: '', city: '', date: '', currentPackage: '', savedAt: 0 },
   guardLog: [],        // what the personal-data guard removed: kind and a masked sample, never the value
 };
 
@@ -277,6 +277,7 @@ async function readDocx(file) {
 async function handleResumeFile(file) {
   if (!file) return;
   const name = file.name.toLowerCase();
+  let loaded = false;
   setErr('resume-err', '');
   setBusy('Reading ' + file.name + '…');
   try {
@@ -292,7 +293,9 @@ async function handleResumeFile(file) {
     state.profile = null;
     save();
     renderResume(); renderHome();
+    readResumeFacts(text);
     toast('Resume loaded from ' + file.name);
+    loaded = true;
   } catch (e) {
     setErr('resume-err', e.message || String(e));
   } finally {
@@ -300,6 +303,7 @@ async function handleResumeFile(file) {
     const inp = $('#resume-file');
     if (inp) inp.value = '';
   }
+  if (loaded) await analyseResume();       // the role and level come from the analysis
 }
 
 /* ---------------- resume analysis ---------------- */
@@ -309,6 +313,7 @@ async function analyseResume() {
   if (!state.apiKey) { setErr('resume-err', 'Add your Sarvam API key in Settings first.'); return; }
   setErr('resume-err', '');
   noteRemoved(Guard.scrubResume(text, { names: guardNames() }).hits, 'resume');
+  readResumeFacts(text);
   setBusy('Reading your resume…');
   try {
     const sys = 'You are a careful recruiter and career coach. Reply with valid JSON only — no prose, no markdown fences.';
@@ -340,7 +345,7 @@ async function analyseResume() {
     };
     setErr('jobs-err', '');
     save();
-    renderResume(); renderHome(); renderPractice(); renderJobs();
+    renderResume(); renderHome(); renderPractice(); renderJobs(); prefillTarget();
     toast('Resume analysed.');
   } catch (e) {
     setErr('resume-err', e.message || String(e));
@@ -501,7 +506,7 @@ async function judgeFit(jobs) {
 }
 
 async function findJobs() {
-  if (!state.profile) { setErr('jobs-err', 'Analyse your resume first (Resume tab) so I know what to match.'); return; }
+  if (!state.profile) { setErr('jobs-err', 'Analyse your resume first (Resume & target) so I know what to match.'); return; }
   setErr('jobs-err', '');
   setBusy('Searching the job sites…');
   const query = state.user.role || (state.profile.queries || [])[0] || (state.profile.roles || [])[0] || '';
@@ -912,8 +917,8 @@ function renderHome() {
 
   const items = [
     { done: hasKey, title: 'Add your Sarvam API key', sub: hasKey ? 'Saved' : 'Get one at dashboard.sarvam.ai', tab: 'settings' },
-    { done: hasResume, title: 'Add your resume', sub: hasResume ? (state.resumeName || 'Resume saved (' + state.resumeText.trim().length + ' characters)') : 'Paste it or upload a PDF / DOCX', tab: 'resume' },
-    { done: hasProfile, title: 'Analyse your resume', sub: hasProfile ? (state.profile.headline || 'Profile ready') : 'Find the roles and skills it points to', tab: 'resume' },
+    { done: hasResume, title: 'Add your resume', sub: hasResume ? (state.resumeName || 'Resume saved (' + state.resumeText.trim().length + ' characters)') : 'Paste it or upload a PDF / DOCX', tab: 'targets' },
+    { done: hasProfile, title: 'Analyse your resume', sub: hasProfile ? (state.profile.headline || 'Profile ready') : 'Find the roles and skills it points to', tab: 'targets' },
     { done: hasJobs, title: 'Find live openings', sub: hasJobs ? state.jobs.length + ' matched · updated ' + fmtDate(state.jobsAt) : 'Best match first', tab: 'jobs' },
     { done: (state.targets || []).length > 0, title: 'Pick a company', sub: (state.targets || []).length ? (state.targets.length + ' target(s): ' + (state.targets[0].role || '')) : 'It gets its own plan and score', tab: 'targets' },
     { done: hasPractice, title: 'Answer out loud', sub: hasPractice ? state.history.length + ' session(s) done' : 'Or type, if you are on the bus', tab: 'practice' },
@@ -968,8 +973,7 @@ function renderResume() {
     <ul>${(p.strengths || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
     <h4>Watch out for</h4>
     <ul>${(p.gaps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
-    <p class="muted small">Search keywords: ${esc((p.queries || []).join(', '))}</p>
-    <div class="row">${trButton('profile')}</div>${trBox('profile')}`;
+    <p class="muted small">Search keywords: ${esc((p.queries || []).join(', '))}</p>`;
 }
 
 function renderJobs() {
@@ -1068,9 +1072,10 @@ function render() {
 }
 
 /* ---------------- navigation ---------------- */
-const TABS = ['home', 'resume', 'jobs', 'targets', 'practice', 'skills', 'studio', 'history', 'sarvam', 'settings'];
+const TABS = ['home', 'jobs', 'targets', 'practice', 'skills', 'studio', 'history', 'sarvam', 'settings'];
 function showTab(name) {
   if (!getAccount()) return;
+  if (name === 'resume') name = 'targets';          // old links: the resume and targets share a page
   if (!TABS.includes(name)) name = 'home';
   $$('.tab').forEach((b) => { const on = b.dataset.tab === name; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#nav').classList.remove('open');
@@ -1203,6 +1208,14 @@ function pkgText(t) {
   return '₹' + a + '–' + b + ' LPA';
 }
 
+/* How far a target's pay is from the current package. '' when either is unknown. */
+function hikeText(t) {
+  const now = Number(state.user.currentPackage), want = t.package_min != null ? t.package_min : t.package_max;
+  if (!(now > 0) || want == null) return '';
+  const pct = Math.round((want / now - 1) * 100);
+  return ' · now ₹' + now + ' LPA (' + (pct >= 0 ? '+' : '−') + Math.abs(pct) + '%)';
+}
+
 function targetBrief(t) {
   return ['ROLE: ' + t.role, 'COMPANY: ' + (t.company || 'any'), 'PACKAGE: ' + pkgText(t), 'LOCATION: ' + (t.location || 'India'), 'LEVEL: ' + (t.level || 'not specified')].concat(t.jd ? ['JOB DESCRIPTION: ' + t.jd.slice(0, 4000)] : []).join('\n');
 }
@@ -1260,6 +1273,7 @@ async function saveTarget() {
   save();
   setErr('target-err', '');
   ['t-role', 't-companies', 't-pmin', 't-pmax', 't-loc', 't-jd', 't-notes'].forEach((id) => { const el = $('#' + id); if (el) el.value = ''; });
+  prefillTarget();
   renderTargets(); renderJobs(); renderHome(); renderDbStatus();
   toast('Target saved.');
 }
@@ -1279,7 +1293,7 @@ async function runGap(targetId) {
   const t = (state.targets || []).find((x) => x.id === targetId);
   if (!t) return;
   if (!state.apiKey) { toast('Add your Sarvam API key in Settings first.', 'err'); return; }
-  if (state.resumeText.trim().length < 60) { toast('Add your resume in the Resume tab first.', 'err'); return; }
+  if (state.resumeText.trim().length < 60) { toast('Add your resume first, at the top of this page.', 'err'); return; }
   setBusy('Checking what this role needs…');
   try {
     const [req, mkt] = await Promise.all([
@@ -1346,7 +1360,7 @@ function renderTargets() {
       <div class="jobtop"><span class="pill tgt">Target</span><span class="muted small">${t.created_at ? fmtDate(t.created_at) : ''}</span></div>
       <h3>${esc(t.role)}</h3>
       <p class="muted">${esc(t.company || 'Any company')}${t.location ? ' · ' + esc(t.location) : ''}${t.level ? ' · ' + esc(t.level) : ''}</p>
-      <p class="muted small">Package: ${esc(pkgText(t))}</p>
+      <p class="muted small">Package: ${esc(pkgText(t) + hikeText(t))}</p>
       <div class="row">
         <button class="btn primary" data-act="gap" data-id="${t.id}">${rep ? 'Re-run gap analysis' : 'Gap analysis'}</button>
         <button class="btn ghost" data-act="del-target" data-id="${t.id}">Delete</button>
@@ -1743,7 +1757,7 @@ function onClick(e) {
 function onInput(e) {
   const t = e.target;
   if (t.id === 'resume-text') { state.resumeText = t.value; save(); clearTimeout(ui.guardTimer); ui.guardTimer = setTimeout(renderGuard, 400); }
-  else if (t.id === 't-role') { t.dataset.touched = '1'; }
+  else if (t.id === 't-now') { state.user.currentPackage = t.value; save(); renderTargets(); }
   else if (t.id === 'p-role') { state.practiceDraft.role = t.value; save(); }
   else if (t.id === 'p-company') { state.practiceDraft.company = t.value; save(); }
   else if (t.id === 'p-jd') { state.practiceDraft.jd = t.value; save(); }
@@ -1760,6 +1774,7 @@ function onChange(e) {
   else if (t.id === 'chk-autospeak') { state.autospeak = t.checked; save(); }
   else if (t.id === 'p-round') { state.practiceDraft.round = t.value; save(); }
   else if (t.id === 'p-count') { state.practiceDraft.count = Number(t.value) || 5; save(); }
+  else if (t.id === 't-level') { t.dataset.touched = '1'; }
   else if (t.id === 'resume-file') { handleResumeFile(t.files && t.files[0]); }
   else if (t.id === 'db-import') { handleDbImport(t.files && t.files[0]); }
 }
@@ -1785,10 +1800,10 @@ async function init() {
   confirmSession();
 
   const hash = location.hash.replace('#', '');
-  showTab(TABS.includes(hash) ? hash : 'home');
+  showTab(hash);
   window.addEventListener('hashchange', () => {
     const h = location.hash.replace('#', '');
-    if (TABS.includes(h)) showTab(h);
+    if (h === 'resume' || TABS.includes(h)) showTab(h);
   });
 
   try {

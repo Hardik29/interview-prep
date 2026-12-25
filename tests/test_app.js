@@ -215,7 +215,7 @@ const stub = `(() => {
   await shot('02-settings');
 
   // ---- resume ----
-  await openTab(page, 'resume');
+  await openTab(page, 'targets');
   await page.type('#resume-text', RESUME);
   await tap('[data-act="analyse"]');
   await page.waitForSelector('#profile-card:not([hidden])', { timeout: 15000 });
@@ -304,6 +304,7 @@ const stub = `(() => {
 
   // ---- targets + gap analysis (SQLite) ----
   await openTab(page, 'targets');
+  await page.$$eval('#t-role, #t-loc, #t-pmin', (l) => l.forEach((e) => { e.value = ''; }));
   await page.type('#t-role', 'Data Analyst');
   await page.type('#t-companies', 'Google, Databricks');
   await page.type('#t-pmin', '12');

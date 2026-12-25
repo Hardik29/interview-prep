@@ -135,7 +135,7 @@ async function accountUpload() {
         d.data.resumeText = scrubPii(d.data.resumeText || '');   // the name and contact details stay in this browser
         d.data.resumeName = '';
         d.data.guardLog = [];
-        if (d.data.user) d.data.user.name = '';
+        if (d.data.user) { d.data.user.name = ''; d.data.user.currentPackage = ''; }
       }
       return d;
     });
@@ -152,8 +152,8 @@ async function accountDownload() {
     const r = await accountApi('load');
     if (!r.docs || !r.docs.length) { setErr('account-err', 'Nothing is saved on your account yet. Upload your data first.'); return; }
     await flushAll();
-    const mine = state.user.name;
-    const docs = r.docs.map((d) => (d._id === 'state' && d.data && d.data.user ? Object.assign({}, d, { data: Object.assign({}, d.data, { user: Object.assign({}, d.data.user, { name: d.data.user.name || mine }) }) }) : d));
+    const mine = state.user;
+    const docs = r.docs.map((d) => (d._id === 'state' && d.data && d.data.user ? Object.assign({}, d, { data: Object.assign({}, d.data, { user: Object.assign({}, d.data.user, { name: d.data.user.name || mine.name, currentPackage: d.data.user.currentPackage || mine.currentPackage }) }) }) : d));
     await DB.importDocs(docs);
     setErr('account-err', '');
     toast('Restored ' + docs.length + ' documents. Reloading…');
@@ -212,7 +212,7 @@ function saveAbout(e) {
   e.preventDefault();
   const v = (k) => $('#u-' + k).value.trim();
   const old = state.user;
-  state.user = { name: v('name'), role: v('role'), level: v('level'), city: v('city'), date: v('date'), savedAt: Date.now() };
+  state.user = { ...old, name: v('name'), role: v('role'), level: v('level'), city: v('city'), date: v('date'), savedAt: Date.now() };
   if (v('lang') !== state.language) { state.language = v('lang'); state.langs = langsFrom(state.language, state.langs); }
   if (!state.practiceDraft.role || state.practiceDraft.role === old.role) state.practiceDraft.role = state.user.role;
   ui.editAbout = false;
@@ -220,13 +220,40 @@ function saveAbout(e) {
   toast('Saved.');
 }
 
-/* Fills the empty fields of the new-target form. */
+/* What the resume text itself says, read in this browser: the city in its first lines, and any pay it states. */
+const CITIES = 'Ahmedabad|Bengaluru|Bangalore|Bhopal|Bhubaneswar|Chandigarh|Chennai|Coimbatore|Delhi|Faridabad|Ghaziabad|Goa|Gurugram|Gurgaon|Guwahati|Hyderabad|Indore|Jaipur|Kanpur|Kochi|Kolkata|Lucknow|Madurai|Mumbai|Mysuru|Nagpur|Nashik|New Delhi|Noida|Patna|Pune|Raipur|Ranchi|Surat|Thane|Thiruvananthapuram|Vadodara|Varanasi|Vijayawada|Visakhapatnam';
+function resumeFacts(text) {
+  const city = text.split('\n').filter((l) => l.trim()).slice(0, 8).join('\n').match(new RegExp('\\b(' + CITIES + ')\\b', 'i'));
+  const pay = (word) => { const m = text.match(new RegExp('\\b' + word + '\\s*(?:ctc|salary|package)[^\\d\\n]{0,15}(\\d{1,3}(?:\\.\\d+)?)\\s*(?:lpa|lakhs?|lacs?)\\b', 'i')); return m ? m[1] : ''; };
+  return { city: city ? city[1] : '', now: pay('current'), expected: pay('expected') };
+}
+function readResumeFacts(text) {
+  const f = resumeFacts(text);
+  if (f.now && !state.user.currentPackage) { state.user.currentPackage = f.now; save(); }
+  prefillTarget();
+}
+
+/* Fills the target form from "About you" and the resume. It never replaces something the person typed. */
 function prefillTarget() {
-  const u = state.user;
-  if (!u.savedAt) return;
-  if (!$('#t-role').value) $('#t-role').value = u.role;
-  if (!$('#t-loc').value) $('#t-loc').value = u.city;
-  if (u.level && !$('#t-role').dataset.touched) $('#t-level').value = u.level;
+  const u = state.user, p = state.profile, f = resumeFacts(state.resumeText), filled = [];
+  const put = (id, mine, fromResume, label) => {
+    const el = $(id), v = mine || fromResume;
+    if (!v || (el.value && el.value !== el.dataset.auto)) return;
+    el.value = el.dataset.auto = v;
+    if (!mine) filled.push(label);
+  };
+  put('#t-role', u.role, p && p.roles[0], 'role');
+  put('#t-loc', u.city, f.city, 'city');
+  put('#t-pmin', '', f.expected, 'expected package');
+  $('#t-now').value = u.currentPackage;
+  if (f.now && f.now === u.currentPackage) filled.push('current package');
+  if (!$('#t-level').dataset.touched) {
+    const y = p ? p.yearsExperience : 0;
+    if (y) { $('#t-level').value = y <= 1 ? 'Fresher (0-1 yrs)' : y < 3 ? '1-3 yrs' : y < 5 ? '3-5 yrs' : '5+ yrs'; filled.push('experience'); }
+    else if (u.level) $('#t-level').value = u.level;
+  }
+  $('#t-filled').hidden = !filled.length;
+  $('#t-filled').textContent = 'Filled from your resume: ' + filled.join(', ') + '. Check it, then add a company and your package.';
 }
 
 /* ---------------- what the guard removed ---------------- */

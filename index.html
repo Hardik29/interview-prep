@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f1efed">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=71">
+<link rel="stylesheet" href="styles.css?v=72">
 </head>
 <body class="gated">
 
@@ -22,9 +22,8 @@
   <nav class="tabbar" aria-label="Main">
     <button class="tab" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dashboard</span></button>
     <button class="tab" data-tab="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg><span>Interviews</span></button>
-    <button class="tab" data-tab="targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><span>Targets</span></button>
+    <button class="tab" data-tab="targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><span>Resume &amp; target</span></button>
     <button class="tab" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Skills</span></button>
-    <button class="tab more-item" data-tab="resume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6zM14 2v4h4M9 12h6M9 16h6"/></svg><span>Resume</span></button>
     <button class="tab more-item" data-tab="jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18"/></svg><span>Jobs</span></button>
     <button class="tab more-item" data-tab="studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13M9 7h6"/></svg><span>Learning studio</span></button>
     <button class="tab more-item" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg><span>History</span></button>
@@ -106,33 +105,6 @@
   </section>
 
   <!-- RESUME -->
-  <section class="panel" id="tab-resume" data-panel="resume" hidden>
-    <header class="pagehead"><h1>Your resume, read back to you</h1><p>What a recruiter would pick up from it, and what you forgot to say.</p></header>
-    <div class="card">
-      <h2>Your resume</h2>
-      <p class="muted">Paste the text or upload a PDF, DOCX or TXT. It stays in this browser until you tap Analyse. Your name, email, phone, address, links, date of birth and gender are cut out before the rest goes to Sarvam.</p>
-      <label class="filebtn">
-        Upload resume file (PDF, DOCX, TXT)
-        <input type="file" id="resume-file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain">
-      </label>
-      <textarea aria-label="Resume text" id="resume-text" rows="12" placeholder="Paste your resume text here…" spellcheck="false"></textarea>
-      <div class="row">
-        <button class="btn primary" data-act="analyse">Analyse resume</button>
-        <button class="btn ghost" data-act="clear-resume">Clear</button>
-      </div>
-      <p class="err" id="resume-err" hidden></p>
-    </div>
-    <div class="card" id="guard-card"></div>
-    <div class="card" id="profile-card" hidden></div>
-    <div class="card"><h2>Only have a photo of it?</h2>
-      <p class="muted">Sarvam Document AI reads scans, phone photos and certificates. It needs the whole file, so your personal details go to Sarvam too. You check every line before it is saved.</p>
-      <div class="grid2"><div><label for="doc-kind">Document</label><select id="doc-kind"><option value="resume">Resume</option><option value="certificate">Certificate</option></select></div>
-      <div><label for="doc-lang">Document language</label><select id="doc-lang"></select></div></div>
-      <label class="filebtn">Choose a PDF, photo or DOCX (up to 4 MB)<input type="file" id="doc-file" accept=".pdf,.png,.jpg,.jpeg,.tiff,.docx"></label>
-      <p class="err" id="doc-err" hidden></p>
-      <div id="doc-review" hidden></div>
-    </div>
-  </section>
 
   <!-- JOBS -->
   <section class="panel" id="tab-jobs" data-panel="jobs" hidden>
@@ -154,22 +126,41 @@
 
   <!-- TARGETS -->
   <section class="panel" id="tab-targets" data-panel="targets" hidden>
-    <header class="pagehead"><h1>Where do you want to work?</h1><p>Being ready for a consulting case does not make you ready for a coding round, so every company gets its own plan and its own score.</p></header>
+    <header class="pagehead"><h1>Your resume and where it should take you</h1><p>Add your resume and we fill in what it already says. You add the company and the pay. Every company gets its own plan and its own score.</p></header>
+    <div>
     <div class="card">
-      <h2>Add a target</h2>
+      <h2>Your resume</h2>
+      <p class="muted">Upload a PDF, DOCX or TXT and we read it at once and fill in the details below. Pasted text waits until you tap Analyse. Your name, email, phone, address, links, date of birth and gender are cut out before the rest goes to Sarvam.</p>
+      <label class="filebtn">
+        Upload resume file (PDF, DOCX, TXT)
+        <input type="file" id="resume-file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain">
+      </label>
+      <textarea aria-label="Resume text" id="resume-text" rows="8" placeholder="Paste your resume text here…" spellcheck="false"></textarea>
+      <div class="row">
+        <button class="btn primary" data-act="analyse">Analyse resume</button>
+        <button class="btn ghost" data-act="clear-resume">Clear</button>
+      </div>
+      <p class="err" id="resume-err" hidden></p>
+    </div>
+    <div class="card">
+      <h2>Your details and target</h2>
+      <p class="small ok" id="t-filled" role="status" hidden></p>
       <label for="t-role">Target role</label>
       <input id="t-role" placeholder="Any job title, e.g. Product Manager">
       <label for="t-family">Profession</label>
       <select id="t-family"></select>
       <label for="t-companies">Target companies (comma separated)</label>
       <input id="t-companies" placeholder="e.g. Google, McKinsey, Zoho">
+      <label for="t-now">Current package (LPA)</label>
+      <input id="t-now" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Leave empty if you are a fresher">
+      <p class="muted small">We use it only to show how big the jump is.</p>
       <div class="grid2">
         <div>
-          <label for="t-pmin">Package min (LPA)</label>
+          <label for="t-pmin">Expected min (LPA)</label>
           <input id="t-pmin" type="number" inputmode="decimal" min="0" step="0.5" placeholder="12">
         </div>
         <div>
-          <label for="t-pmax">Package max (LPA)</label>
+          <label for="t-pmax">Expected max (LPA)</label>
           <input id="t-pmax" type="number" inputmode="decimal" min="0" step="0.5" placeholder="25">
         </div>
       </div>
@@ -189,8 +180,21 @@
       <div class="row"><button class="btn primary" data-act="save-target">Save target</button></div>
       <p class="err" id="target-err" hidden></p>
     </div>
-    <div id="targets-list"></div>
-    <div id="quiz-area"></div>
+    </div>
+    <div>
+      <div class="card" id="profile-card" hidden></div>
+      <div id="targets-list"></div>
+      <div id="quiz-area"></div>
+      <div class="card" id="guard-card"></div>
+    <div class="card"><h2>Only have a photo of it?</h2>
+      <p class="muted">Sarvam Document AI reads scans, phone photos and certificates. It needs the whole file, so your personal details go to Sarvam too. You check every line before it is saved.</p>
+      <div class="grid2"><div><label for="doc-kind">Document</label><select id="doc-kind"><option value="resume">Resume</option><option value="certificate">Certificate</option></select></div>
+      <div><label for="doc-lang">Document language</label><select id="doc-lang"></select></div></div>
+      <label class="filebtn">Choose a PDF, photo or DOCX (up to 4 MB)<input type="file" id="doc-file" accept=".pdf,.png,.jpg,.jpeg,.tiff,.docx"></label>
+      <p class="err" id="doc-err" hidden></p>
+      <div id="doc-review" hidden></div>
+    </div>
+    </div>
   </section>
 
   <!-- PRACTICE -->
@@ -349,19 +353,19 @@
 <noscript><p class="card">This site needs JavaScript enabled.</p></noscript>
 
 <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
-<script src="db.js?v=71"></script>
-<script src="js/sarvam.js?v=71"></script>
-<script src="js/guard.js?v=71"></script>
-<script src="js/integrations.js?v=71"></script>
-<script src="js/roles.js?v=71"></script>
-<script src="js/companies.js?v=71"></script>
-<script src="js/progress.js?v=71"></script>
-<script src="js/interview.js?v=71"></script>
-<script src="js/bridge.js?v=71"></script>
-<script src="js/motion.js?v=71"></script>
-<script src="js/voice.js?v=71"></script>
-<script src="js/platform.js?v=71"></script>
-<script src="js/home.js?v=71"></script>
-<script src="app.js?v=71"></script>
+<script src="db.js?v=72"></script>
+<script src="js/sarvam.js?v=72"></script>
+<script src="js/guard.js?v=72"></script>
+<script src="js/integrations.js?v=72"></script>
+<script src="js/roles.js?v=72"></script>
+<script src="js/companies.js?v=72"></script>
+<script src="js/progress.js?v=72"></script>
+<script src="js/interview.js?v=72"></script>
+<script src="js/bridge.js?v=72"></script>
+<script src="js/motion.js?v=72"></script>
+<script src="js/voice.js?v=72"></script>
+<script src="js/platform.js?v=72"></script>
+<script src="js/home.js?v=72"></script>
+<script src="app.js?v=72"></script>
 </body>
 </html>

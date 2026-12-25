@@ -626,7 +626,7 @@ body { overflow-x: clip; }
   .checklist { grid-template-columns: 1fr 1fr; }
   .cols, #practice-setup { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 18px; align-items: start; }
   #tab-targets { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 18px; align-items: start; }
-  #tab-targets > :is(.pagehead, #quiz-area) { grid-column: 1 / -1; }
+  #tab-targets > .pagehead { grid-column: 1 / -1; }
   #tab-settings .card, #practice-session, #live-area, #skill-quiz { max-width: 760px; }
   .fbtop { display: grid; grid-template-columns: 150px 1fr; gap: 20px; align-items: center; }
 }

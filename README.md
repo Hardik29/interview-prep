@@ -44,7 +44,7 @@ Open **Settings**, enter a key from [dashboard.sarvam.ai](https://dashboard.sarv
 
 - Your Sarvam key is saved in this browser and on your account, encrypted with AES-256-GCM (`server/secret.js`). It is sent only to Sarvam and this site's own server. The site owner holds the encryption secret, so the owner could technically read it. **Remove key** in Settings deletes both copies.
 - The secret is `KEY_SECRET` if you set it, otherwise the database token. After it changes, people enter their key again.
-- `js/guard.js` removes names, emails, phone numbers, addresses, profile links and ID numbers from every text sent to Sarvam. The Resume page shows what was cut and the exact text that is sent. The log holds masked samples only.
+- `js/guard.js` removes names, emails, phone numbers, addresses, profile links and ID numbers from every text sent to Sarvam. The Resume & target page shows what was cut and the exact text that is sent. The log holds masked samples only.
 - The guard follows patterns, so an unusual format can slip through. It cannot filter voice recordings, or files sent to Document AI. The app asks before it sends a file.
 - Your data stays in the browser unless you upload it to an account.
 

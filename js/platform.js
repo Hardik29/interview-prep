@@ -35,7 +35,6 @@ const TR = {
   },
   job: (i) => { const j = state.jobs[Number(i)]; return j && { text: j.title + '. ' + (j.desc || '').slice(0, 1800), from: 'auto' }; },
   gap: (id) => { const g = (state.gaps || []).find((x) => String(x.id) === id); return g && { text: [g.data.summary].concat(g.data.next || []).join('\n'), from: 'en-IN' }; },
-  profile: () => { const p = state.profile; return p && { text: [p.headline, 'Strengths:'].concat(p.strengths, 'Gaps:', p.gaps).join('\n'), from: 'en-IN' }; },
   journey: (id) => { const j = journeyById(id); return j && { text: j.rounds.map((r) => r.name + ': ' + r.focus + '. ' + (r.tip || '')).join('\n'), from: 'en-IN' }; },
   lesson: (id) => { const l = DB.get('lesson:' + id); return l && { text: lessonText(l), from: l.lang }; },
 };
@@ -514,7 +513,9 @@ function acceptScan() {
   if (ui.scan.kind === 'resume') state.resumeName = ui.scan.name;
   state.profile = null; ui.scan = null;
   save(); renderScan(); renderResume(); renderHome();
-  toast('Saved to your resume. Analyse it to update your profile.');
+  readResumeFacts(state.resumeText);
+  toast('Saved to your resume.');
+  analyseResume();
 }
 
 /* ---------------- Sarvam capability page ---------------- */

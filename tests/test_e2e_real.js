@@ -92,7 +92,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 2) resume -> analyse (real model)
     await step('paste resume + Analyse resume', async () => {
-      await openTab(page, 'resume');
+      await openTab(page, 'targets');
       await page.type('#resume-text', RESUME);
       await tap('[data-act="analyse"]');
       await page.waitForSelector('#profile-card:not([hidden])', { timeout: 240000 });
@@ -114,6 +114,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // 4) target + gap analysis (real model)
     await step('Create target + Gap analysis', async () => {
       await openTab(page, 'targets');
+      await page.$$eval('#t-role, #t-loc, #t-pmin', (l) => l.forEach((e) => { e.value = ''; }));
       await page.type('#t-role', 'Data Analyst');
       await page.type('#t-companies', 'Google, Databricks');
       await page.type('#t-pmin', '12');

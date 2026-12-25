@@ -13,6 +13,7 @@ function stub() {
   const chat = (body) => {
     const m = body.messages[body.messages.length - 1].content;
     if (body.model === 'sarvam-105b-conversations') return 'Thanks. What did you do next?';
+    if (m.includes('Read this resume and summarise')) return T.profile || { headline: 'Candidate', yearsExperience: 0, roles: [], skills: [], strengths: [], gaps: [], queries: [] };
     if (m.includes('Adapt the template')) {
       const skills = JSON.parse(m.match(/TYPICAL TEMPLATE FOR THIS PROFESSION: (.*)/)[1]).skills;
       return { skills: skills.slice(0, 6).map((name) => ({ name, subskills: ['basics', 'practice'] })), rounds: [
@@ -169,7 +170,7 @@ const TESTS = {
     assert.doesNotMatch(sent, /Asha|Verma|98765|school\.in/); assert.match(sent, /\[name\].*\[phone\]/); assert.match(sent, /Taught maths/);
     const log = await page.evaluate(() => JSON.stringify(state.guardLog));
     assert.doesNotMatch(log, /Asha|9876/); assert.match(log, /Phone/);
-    await openTab(page, 'resume'); await shot('guard');
+    await openTab(page, 'targets'); await shot('guard');
   },
   async 'motion walkthrough uses real quotes and can be stepped'(b) {
     const { page, click, answer, until, shot } = await newPage(b);
@@ -192,6 +193,30 @@ const TESTS = {
     await page.setViewport({ width: 360, height: 800 }); await new Promise((r) => setTimeout(r, 300)); await shot('motion-phone');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await click('[data-act="next-q"]'); await until(() => state.practice.phase === 'ask' && !document.querySelector('.motion'));
+  },
+  async 'an uploaded resume fills the target form, and the current package stays private'(b) {
+    const { page, click, until, shot } = await newPage(b);
+    await page.evaluate(() => { location.hash = '#resume'; });               // an old link
+    await until(() => !document.querySelector('#tab-targets').hidden);
+    const upload = (text) => page.evaluate((x) => { const d = new DataTransfer(); d.items.add(new File([x], 'cv.txt', { type: 'text/plain' })); const i = document.querySelector('#resume-file'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); }, text);
+    const form = () => page.evaluate(() => ['role', 'loc', 'now', 'pmin', 'level', 'companies'].map((k) => document.querySelector('#t-' + k).value));
+    await page.evaluate(() => { T.profile = { headline: 'Teacher', yearsExperience: 4, roles: ['Maths Teacher'], skills: ['Algebra'], strengths: [], gaps: [], queries: [] }; });
+    await upload('Asha Verma\nBandra, Mumbai\nTaught maths for four years at a school in Pune.\nCurrent CTC: 6.5 LPA\nExpected CTC - 9 LPA');
+    await until(() => state.profile && document.querySelector('#busy').hidden);
+    assert.deepEqual(await form(), ['Maths Teacher', 'Mumbai', '6.5', '9', '3-5 yrs', '']);
+    assert.match(await page.$eval('#t-filled', (e) => e.textContent), /role, city, expected package, current package, experience/);
+    assert.equal(await page.$('#profile-card [data-act="translate"]'), null);
+    await page.$eval('#t-role', (e) => { e.value = 'Principal'; });          // typed by the person
+    await page.evaluate(() => { T.profile.roles = ['Tutor']; T.profile.yearsExperience = 7; });
+    await upload('Asha Verma\nChennai\nTaught maths for seven years at a well known city school.');
+    await until(() => state.profile && state.profile.yearsExperience === 7 && document.querySelector('#busy').hidden);
+    assert.deepEqual(await form(), ['Principal', 'Chennai', '6.5', '9', '5+ yrs', '']);
+    await page.$eval('#t-companies', (e) => { e.value = 'City School'; });
+    await click('[data-act="save-target"]'); await page.waitForSelector('.target');
+    assert.match(await page.$eval('.target', (e) => e.textContent), /now ₹6.5 LPA \(\+38%\)/);
+    await shot('resume-target');
+    const up = await page.evaluate(async () => { await accountUpload(); return (await accountApi('load')).docs.find((d) => d._id === 'state').data.user.currentPackage; });
+    assert.equal(up, '');
   },
   async 'the Sarvam key follows the account to a new browser, and Remove key deletes it'(b) {
     const one = await newPage(b);
@@ -249,7 +274,7 @@ const TESTS = {
   },
   async 'Document AI review comes before saving'(b) {
     const { page, click, until, shot } = await newPage(b);
-    await openTab(page, 'resume');
+    await openTab(page, 'targets');
     await page.evaluate(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'scan.pdf', { type: 'application/pdf' })); const i = document.querySelector('#doc-file'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); });
     await page.waitForSelector('#doc-text');
     assert.equal(await page.evaluate(() => state.resumeText), '');
