@@ -57,13 +57,13 @@ const Bridge = {
     Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 5, bottom: -5 });
     scene.add(sun);
     const bank = new T.BoxGeometry(1.8, 0.9, 2);
-    add(bank, 0x0f0f10, L.left - 0.95, -0.45);
-    add(bank, 0x0f0f10, L.right + 0.95, -0.45);
-    add(new T.CylinderGeometry(0.03, 0.03, 1.3), 0x0f0f10, L.right + 1.35, 0.65, -0.5);
-    add(new T.BoxGeometry(0.62, 0.38, 0.03), 0xf26a1b, L.right + 1.05, 1.1, -0.5);
-    this.ball = add(new T.SphereGeometry(0.27, 32, 20), 0xf26a1b, L.left - 0.8, 0.27);
+    add(bank, 0x161613, L.left - 0.95, -0.45);
+    add(bank, 0x161613, L.right + 0.95, -0.45);
+    add(new T.CylinderGeometry(0.03, 0.03, 1.3), 0x161613, L.right + 1.35, 0.65, -0.5);
+    add(new T.BoxGeometry(0.62, 0.38, 0.03), 0xd63a24, L.right + 1.05, 1.1, -0.5);
+    this.ball = add(new T.SphereGeometry(0.27, 32, 20), 0xd63a24, L.left - 0.8, 0.27);
     this.things = L.items.map((it, i) => {
-      const o = add(it.crate ? new T.BoxGeometry(0.42, 0.62, 1.1) : new T.BoxGeometry(L.W - 0.1, 0.16, 1.6), it.kind === 'keep' ? 0x9fd3b4 : it.crate ? 0x8d9098 : 0xf7bd98, it.x, 0);
+      const o = add(it.crate ? new T.BoxGeometry(0.42, 0.62, 1.1) : new T.BoxGeometry(L.W - 0.1, 0.16, 1.6), it.kind === 'keep' ? 0x9fd3b4 : it.crate ? 0x8d9098 : 0xf0a99d, it.x, 0);
       if (!it.crate) o.add(this.label(i + 1));
       return o;
     });
@@ -75,7 +75,7 @@ const Bridge = {
     const T = this.T, c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d');
-    g.font = '800 92px "Red Hat Display", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#0f0f10';
+    g.font = '800 92px "Bai Jamjuree", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#161613';
     g.fillText(String(n), 64, 70);
     const p = new T.Mesh(new T.PlaneGeometry(0.6, 0.6), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true }));
     p.rotation.x = -Math.PI / 2; p.position.set(0, 0.085, 0.42);
