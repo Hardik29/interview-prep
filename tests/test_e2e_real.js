@@ -1,12 +1,10 @@
 /* End-to-end test of Interview Prep with REAL Sarvam API calls.
-   Run:  SARVAM_TEST_KEY=sk_... NODE_PATH=/usr/lib/node_modules node test_e2e_real.js
+   Run:  SARVAM_TEST_KEY=sk_... node tests/test_e2e_real.js   (with "npm run dev" running)
    Job feeds are stubbed (the sandbox cannot reach those hosts); everything else is real. */
 const puppeteer = require('puppeteer-core');
-const fs = require('fs');
 
-const BASE = 'http://localhost:8765/';
+const { CHROME, BASE, SHOTS, openTab } = require('./env.js');
 const KEY = process.env.SARVAM_TEST_KEY || '';
-const SHOTS = '/scratch/work/shots';
 
 const RESUME = `HARDIK SINGH
 Data Analyst — Bengaluru | hardik@example.com | +91 90000 00000
@@ -41,7 +39,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   if (!KEY) { console.error('SARVAM_TEST_KEY is not set'); process.exit(2); }
   const browser = await puppeteer.launch({
-    executablePath: '/usr/local/bin/chromium', headless: true, protocolTimeout: 900000,
+    executablePath: CHROME, headless: true, protocolTimeout: 900000,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required'],
   });
   const page = await browser.newPage();
@@ -82,7 +80,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 1) paste API key + test
     await step('paste api key + Test key', async () => {
-      await page.click('.tab[data-tab="settings"]');
+      await openTab(page, 'settings');
       await page.type('#api-key', KEY);
       await tap('[data-act="test-key"]');
       await waitToast('Key works', 120000);
@@ -93,7 +91,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 2) resume -> analyse (real model)
     await step('paste resume + Analyse resume', async () => {
-      await page.click('.tab[data-tab="resume"]');
+      await openTab(page, 'resume');
       await page.type('#resume-text', RESUME);
       await tap('[data-act="analyse"]');
       await page.waitForSelector('#profile-card:not([hidden])', { timeout: 240000 });
@@ -104,7 +102,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 3) jobs
     await step('Find jobs matching my resume', async () => {
-      await page.click('.tab[data-tab="jobs"]');
+      await openTab(page, 'jobs');
       await tap('[data-act="find-jobs"]');
       await page.waitForSelector('.job', { timeout: 60000 });
       const titles = await page.$$eval('.job h3', (els) => els.map((e) => e.textContent));
@@ -114,7 +112,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 4) target + gap analysis (real model)
     await step('Create target + Gap analysis', async () => {
-      await page.click('.tab[data-tab="targets"]');
+      await openTab(page, 'targets');
       await page.type('#t-role', 'Data Analyst');
       await page.type('#t-companies', 'Google, Databricks');
       await page.type('#t-pmin', '12');
@@ -152,7 +150,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // 5) practice: questions (real) -> answer -> feedback (real) -> explainer (real)
     await step('Practice: questions from resume + job', async () => {
-      await page.click('.tab[data-tab="practice"]');
+      await openTab(page, 'practice');
       await page.$eval('#p-role', (el) => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
       await page.type('#p-role', 'Data Analyst');
       await page.$eval('#p-company', (el) => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });

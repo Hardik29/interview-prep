@@ -1,24 +1,15 @@
 # Tests
 
-Headless checks for Interview Prep. All use `puppeteer-core` + the sandbox Chromium.
-
 ```bash
-# serve the site locally
-python3 -m http.server 8765 --directory interview-prep
-
-# stubbed e2e (no API key needed) — BASE http://localhost:8765/
-NODE_PATH=/usr/lib/node_modules node tests/test_app.js
-
-# real end-to-end (needs a Sarvam key in the env)
-SARVAM_TEST_KEY=sk_... NODE_PATH=/usr/lib/node_modules node tests/test_e2e_real.js
-
-# desktop smoke
-NODE_PATH=/usr/lib/node_modules node tests/smoke_desktop.js
-
-# animation captures (frames → GIF)
-NODE_PATH=/usr/lib/node_modules node tests/capture_motion.js   # explainer stepper
-NODE_PATH=/usr/lib/node_modules node tests/capture_sim.js      # partitions mini-sim
+npm test                 # unit tests, no packages needed
+npm install              # once, for puppeteer-core
+npm run test:browser     # starts a local server and runs the three browser suites side by side
 ```
 
-`test_app.js` stubs `window.fetch` for `/v2/chat/completions` and the job feeds, so it runs with no key and no network.
-The Chromium path is `/usr/local/bin/chromium` and puppeteer-core lives in the global node_modules (`NODE_PATH=/usr/lib/node_modules`).
+- `test_app.js`: resume, jobs, quick interview, targets, gap report, skill quiz and account sync.
+- `test_platform.js`: interview plans, rounds, languages, studio, Document AI, live interview, history and API errors.
+- `smoke_desktop.js`: every section at 320, 768 and 1280 pixels.
+
+These suites simulate Sarvam replies. They prove the app's logic, not that Sarvam works. For real requests, use `npm run verify:live` or `SARVAM_TEST_KEY=... node tests/test_e2e_real.js` while `npm run dev` runs.
+
+The tests look for Chrome in the usual places. Set `CHROME`, `BASE` or `SHOTS` to change the browser, the address or the screenshot folder. The `capture_*` and `shot_*` scripts make animation frames and still use fixed paths.

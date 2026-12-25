@@ -4,64 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Interview Prep</title>
-<meta name="description" content="Turn your resume into live job matches and a voice mock interview, powered by the Sarvam API.">
-<meta name="theme-color" content="#1f3b2d">
+<meta name="description" content="Practise company-specific interviews for any profession, in English and Indian languages, with Sarvam AI.">
+<meta name="theme-color" content="#0f0f10">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=53">
 </head>
 <body>
 
 <div id="busy" class="busybar" hidden></div>
 
-<header class="topbar">
+<header class="topbar" id="nav">
   <div class="brand">
     <img src="icons/icon-192.png" alt="" class="brand-mark" width="40" height="40">
-    <div>
-      <h1>Interview Prep</h1>
-      <p class="tagline">Resume → live openings → targets → mock interview</p>
-    </div>
+    <p class="brand-name">Interview Prep</p>
   </div>
-<nav class="tabbar" aria-label="Main">
-  <button class="tab" data-tab="home">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
-    <span>Home</span>
-  </button>
-  <button class="tab" data-tab="resume">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6zM14 2v4h4M9 12h6M9 16h6"/></svg>
-    <span>Resume</span>
-  </button>
-  <button class="tab" data-tab="jobs">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18"/></svg>
-    <span>Jobs</span>
-  </button>
-  <button class="tab" data-tab="targets">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>
-    <span>Targets</span>
-  </button>
-  <button class="tab" data-tab="practice">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>
-    <span>Practice</span>
-  </button>
-  <button class="tab" data-tab="settings">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19 12l1.5-1.2-1.4-2.4-1.8.5-1.4-1.4.5-1.8-2.4-1.4L13 6h-2L9.8 4.3 7.4 5.7l.5 1.8L6.5 8.9l-1.8-.5L3.3 10.8 4.8 12l-1.5 1.2 1.4 2.4 1.8-.5 1.4 1.4-.5 1.8 2.4 1.4L11 18h2l1.2 1.7 2.4-1.4-.5-1.8 1.4-1.4 1.8.5 1.4-2.4z"/></svg>
-    <span>Settings</span>
-  </button>
-</nav>
+  <nav class="tabbar" aria-label="Main">
+    <button class="tab" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dashboard</span></button>
+    <button class="tab" data-tab="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg><span>Interviews</span></button>
+    <button class="tab" data-tab="targets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg><span>Targets</span></button>
+    <button class="tab" data-tab="skills"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Skills</span></button>
+    <button class="tab more-item" data-tab="resume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l4 4v16H6zM14 2v4h4M9 12h6M9 16h6"/></svg><span>Resume</span></button>
+    <button class="tab more-item" data-tab="jobs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18"/></svg><span>Jobs</span></button>
+    <button class="tab more-item" data-tab="studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h13M9 7h6"/></svg><span>Learning studio</span></button>
+    <button class="tab more-item" data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg><span>History</span></button>
+    <button class="tab more-item" data-tab="sarvam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg><span>Sarvam AI</span></button>
+    <button class="tab more-item" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19 12l1.5-1.2-1.4-2.4-1.8.5-1.4-1.4.5-1.8-2.4-1.4L13 6h-2L9.8 4.3 7.4 5.7l.5 1.8L6.5 8.9l-1.8-.5L3.3 10.8 4.8 12l-1.5 1.2 1.4 2.4 1.8-.5 1.4 1.4-.5 1.8 2.4 1.4L11 18h2l1.2 1.7 2.4-1.4-.5-1.8 1.4-1.4 1.8.5 1.4-2.4z"/></svg><span>Settings</span></button>
+    <button class="tab-more" id="btn-more" data-act="more" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>More</span></button>
+  </nav>
 </header>
 
 <main id="main">
 
   <!-- HOME -->
   <section class="panel" id="tab-home" data-panel="home">
-    <div class="hero-art">
-      <img src="img/tree-cliff.webp" alt="A tree on a cliff in front of a big sun" width="640" height="1137">
+    <div class="hero">
+      <div><p class="kicker">Mock interviews in 11 languages</p>
+      <h1>Say it <em>out loud</em> before it <span class="ringed">counts<svg viewBox="0 0 120 60" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M64 4C28 2 4 14 5 31c1 17 28 25 58 24 32-1 53-12 52-28C114 12 88 4 50 7"/></svg></span></h1>
+      <p>Rehearse the rounds your target company is likely to run, in English, हिन्दी, தமிழ் or eight more languages. Stumble here, where nobody is taking notes.</p>
+      <div class="row"><button class="btn primary" data-act="go" data-tab="practice">Start talking</button><button class="btn ghost" data-act="go" data-tab="targets">Pick a company</button></div></div>
+      <div class="art"><svg viewBox="0 0 520 390" aria-hidden="true" fill="none" stroke="#0f0f10" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="262" cy="196" r="142" fill="#f26a1b" stroke="none"/>
+        <!-- candidate -->
+        <path d="M150 340c2-62 16-94 58-106l28-9h50l29 9c42 12 56 44 58 106z" fill="#fff"/>
+        <path d="M236 200v26c8 20 42 20 50 0v-26" fill="#fff"/>
+        <path d="M218 146c-2 42 14 72 43 72s45-30 43-72c-1-26-18-40-43-40s-42 14-43 40z" fill="#fff"/>
+        <path d="M214 160c-18-34-6-66 22-70 14-16 46-14 56 2 24 2 32 32 16 66-4-14-6-24-16-32-20 6-44 4-58-6-10 10-17 22-20 40z" fill="#0f0f10"/>
+        <circle cx="244" cy="162" r="13"/><circle cx="280" cy="162" r="13"/><path d="M257 161h10"/>
+        <circle cx="245" cy="162" r="2.6" fill="#0f0f10" stroke="none"/><circle cx="279" cy="162" r="2.6" fill="#0f0f10" stroke="none"/>
+        <path d="M262 170l-4 11h7M250 194c8 7 18 7 25-1"/>
+        <path d="M184 340c2-22 5-38 10-52M340 340c-2-22-5-38-10-52"/>
+        <!-- laptop -->
+        <path d="M196 268h132a7 7 0 0 1 7 7l8 66H181l8-66a7 7 0 0 1 7-7z" fill="#fff"/>
+        <circle cx="262" cy="305" r="8" fill="#f26a1b" stroke="none"/>
+        <!-- desk, mug, books, plant -->
+        <path d="M24 342h472"/>
+        <path d="M398 300h40v30a12 12 0 0 1-12 12h-16a12 12 0 0 1-12-12z" fill="#fff"/><path d="M438 308c18-3 18 22 0 20M410 288c-5-8 5-11 0-19M426 288c-5-8 5-11 0-19"/>
+        <path d="M58 324h84v18H58zM66 306h70v18H66z" fill="#fff"/><path d="M74 306v18M128 324v18"/>
+        <path d="M82 282h38l-5 24H87z" fill="#0f0f10"/><path d="M101 282c-2-20-14-30-28-30 0 18 10 28 28 30zM101 278c0-22 8-38 24-42 5 20-5 36-24 42z" fill="#fff"/>
+        <!-- the conversation, in three scripts -->
+        <path d="M42 98c2-26 24-38 56-37 36 1 58 15 57 42-1 26-24 38-58 37l-24 24 1-28c-20-5-33-18-32-38z" fill="#fff"/>
+        <path d="M376 72c3-24 26-34 56-33 34 1 54 15 52 39-2 23-22 34-49 35l7 26-34-26c-22-4-34-18-32-41z" fill="#fff"/>
+        <path d="M400 192c2-19 18-28 41-27 27 1 42 11 41 30-1 19-16 28-38 28l-28 16 4-20c-14-4-21-13-20-27z" fill="#0f0f10"/>
+        <path d="M172 62l-10-13M190 50l-4-17M354 62l11-12M34 176l-14 4M42 194l-10 10"/>
+        <g fill="#0f0f10" stroke="none" font-family="Red Hat Display, Nirmala UI, Noto Sans, sans-serif" font-weight="800" text-anchor="middle"><text x="99" y="114" font-size="38">Aa</text><text x="430" y="90" font-size="40">अ</text><text x="441" y="206" font-size="32" fill="#fff">தி</text></g>
+      </svg></div>
     </div>
-    <div class="card hero">
-      <h2>Get interview-ready, step by step</h2>
-      <p class="muted">Add your resume, find openings that match it right now, then practise with an AI interviewer that speaks and scores your answers.</p>
-    </div>
-    <ol class="checklist" id="home-checklist"></ol>
+    <div class="card" id="home-journeys" hidden></div>
+    <div id="home-start"><h2>Six steps to your first interview</h2><ol class="checklist" id="home-checklist"></ol></div>
     <div class="card" id="home-readiness" aria-live="polite"></div>
     <div class="card" id="home-stats"></div>
     <div class="card">
@@ -72,15 +82,15 @@
 
   <!-- RESUME -->
   <section class="panel" id="tab-resume" data-panel="resume" hidden>
-    <div class="banner"><img src="img/bike.webp" alt="A cyclist riding down a green hill" width="640" height="1137"></div>
+    <header class="pagehead"><h1>Your resume, read back to you</h1><p>What a recruiter would pick up from it, and what you forgot to say.</p></header>
     <div class="card">
       <h2>Your resume</h2>
-      <p class="muted">Paste the text, or upload a PDF / DOCX / TXT. It stays in this browser and is sent to the Sarvam API only when you tap Analyse — with your personal details removed first: name, email, phone, links, address, date of birth, gender and similar fields are stripped before anything leaves the browser.</p>
+      <p class="muted">Paste the text or upload a PDF, DOCX or TXT. It stays in this browser until you tap Analyse. Your name, email, phone, address, links, date of birth and gender are cut out before the rest goes to Sarvam.</p>
       <label class="filebtn">
         Upload resume file (PDF, DOCX, TXT)
         <input type="file" id="resume-file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain">
       </label>
-      <textarea id="resume-text" rows="12" placeholder="Paste your resume text here…" spellcheck="false"></textarea>
+      <textarea aria-label="Resume text" id="resume-text" rows="12" placeholder="Paste your resume text here…" spellcheck="false"></textarea>
       <div class="row">
         <button class="btn primary" data-act="analyse">Analyse resume</button>
         <button class="btn ghost" data-act="clear-resume">Clear</button>
@@ -88,14 +98,22 @@
       <p class="err" id="resume-err" hidden></p>
     </div>
     <div class="card" id="profile-card" hidden></div>
+    <div class="card"><h2>Only have a photo of it?</h2>
+      <p class="muted">Sarvam Document AI reads scans, phone photos and certificates. It needs the whole file, so your personal details go to Sarvam too. You check every line before it is saved.</p>
+      <div class="grid2"><div><label for="doc-kind">Document</label><select id="doc-kind"><option value="resume">Resume</option><option value="certificate">Certificate</option></select></div>
+      <div><label for="doc-lang">Document language</label><select id="doc-lang"></select></div></div>
+      <label class="filebtn">Choose a PDF, photo or DOCX (up to 4 MB)<input type="file" id="doc-file" accept=".pdf,.png,.jpg,.jpeg,.tiff,.docx"></label>
+      <p class="err" id="doc-err" hidden></p>
+      <div id="doc-review" hidden></div>
+    </div>
   </section>
 
   <!-- JOBS -->
   <section class="panel" id="tab-jobs" data-panel="jobs" hidden>
-    <div class="banner"><img src="img/hills-walk.webp" alt="A person walking through green hills at sunset" width="640" height="1137"></div>
+    <header class="pagehead"><h1>Who is hiring</h1><p>Live openings, with the closest match to your resume at the top.</p></header>
     <div class="card">
       <h2>Live openings for you</h2>
-      <p class="muted">Pulled right now from three free job feeds and ranked against your resume. Always confirm details on the employer’s page before applying.</p>
+      <p class="muted">These come from three public job feeds. Listings go stale, so check the employer’s own page before you apply.</p>
       <div class="row">
         <button class="btn primary" data-act="find-jobs">Find jobs matching my resume</button>
       </div>
@@ -109,14 +127,15 @@
 
   <!-- TARGETS -->
   <section class="panel" id="tab-targets" data-panel="targets" hidden>
-    <div class="banner"><img src="img/cliff-lamp.webp" alt="A person standing at the edge of a cliff beside a street lamp" width="640" height="1137"></div>
+    <header class="pagehead"><h1>Where do you want to work?</h1><p>Being ready for a consulting case does not make you ready for a coding round, so every company gets its own plan and its own score.</p></header>
     <div class="card">
-      <h2>Your targets</h2>
-      <p class="muted">Where do you want to apply? Target companies get pinned on top of the job list, and the gap analysis checks your resume against the role you are aiming for.</p>
+      <h2>Add a target</h2>
       <label for="t-role">Target role</label>
-      <input id="t-role" placeholder="e.g. Data Analyst">
+      <input id="t-role" placeholder="Any job title, e.g. Product Manager">
+      <label for="t-family">Profession</label>
+      <select id="t-family"></select>
       <label for="t-companies">Target companies (comma separated)</label>
-      <input id="t-companies" placeholder="e.g. Google, Databricks, Zoho">
+      <input id="t-companies" placeholder="e.g. Google, McKinsey, Zoho">
       <div class="grid2">
         <div>
           <label for="t-pmin">Package min (LPA)</label>
@@ -136,6 +155,10 @@
         <option>3-5 yrs</option>
         <option>5+ yrs</option>
       </select>
+      <details class="more"><summary>Add a job description or interview notes</summary>
+        <label for="t-jd">Job description</label><textarea id="t-jd" rows="5"></textarea>
+        <label for="t-notes">What candidates reported about this interview</label><textarea id="t-notes" rows="3" placeholder="Public posts or advice from people you know. Do not paste confidential material."></textarea>
+      </details>
       <div class="row"><button class="btn primary" data-act="save-target">Save target</button></div>
       <p class="err" id="target-err" hidden></p>
     </div>
@@ -145,13 +168,15 @@
 
   <!-- PRACTICE -->
   <section class="panel" id="tab-practice" data-panel="practice" hidden>
-    <div class="banner"><img src="img/meditate.webp" alt="A person sitting in meditation under the sun" width="640" height="1137"></div>
+    <header class="pagehead"><h1>Take a seat</h1><p>Work through one company’s rounds, warm up with a few quick questions, or have a full spoken conversation.</p></header>
+    <div id="live-area" hidden></div>
+    <div id="journey-area"></div>
     <div id="practice-setup">
       <div class="card">
-        <h2>Mock interview</h2>
-        <p class="muted">A Sarvam model plays the interviewer: it asks questions built from your resume and the job, you answer by voice or by typing, and it scores each answer.</p>
+        <h2>Quick warm-up</h2>
+        <p class="muted">A few questions for any job title. It goes in your history and leaves your company scores alone.</p>
         <label for="p-role">Target role</label>
-        <input id="p-role" placeholder="e.g. Data Analyst">
+        <input id="p-role" placeholder="Any job title">
         <label for="p-company">Company (optional)</label>
         <input id="p-company" placeholder="e.g. Freshworks">
         <label for="p-jd">Job description (optional, helps a lot)</label>
@@ -169,14 +194,18 @@
           <option value="5" selected>5</option>
           <option value="7">7</option>
         </select>
+        <label for="p-mode">Language mode</label>
+        <select id="p-mode" data-mode-select></select>
+        <p class="muted small" data-mode-note></p>
         <div class="row">
           <button class="btn primary" data-act="start-practice">Start mock interview</button>
+          <button class="btn ghost" data-act="live-open">Live voice interview</button>
         </div>
         <p class="err" id="practice-err" hidden></p>
       </div>
 
       <details class="card guide">
-        <summary>How to answer well — quick guide</summary>
+        <summary>How to give a good answer</summary>
         <h4>The STAR method</h4>
         <ul>
           <li><strong>Situation</strong> — one line of context.</li>
@@ -202,14 +231,35 @@
     <div id="practice-session" hidden></div>
   </section>
 
+  <section class="panel" id="tab-skills" data-panel="skills" hidden>
+    <header class="pagehead"><h1>What your answers prove</h1><p>The skills this job needs, scored only on what you have said here.</p></header>
+    <div id="skill-quiz"></div>
+    <div id="skills-area"></div>
+  </section>
+
+  <section class="panel" id="tab-studio" data-panel="studio" hidden>
+    <header class="pagehead"><h1>Learn it, then tell it</h1><p>Short lessons for the topics that trip you up, and a place to keep the stories only you can tell.</p></header>
+    <div id="studio-area"></div>
+  </section>
+
+  <section class="panel" id="tab-history" data-panel="history" hidden>
+    <header class="pagehead"><h1>Every interview so far</h1><p>What you were asked, what you said and how it landed.</p></header>
+    <div id="history-area"></div>
+  </section>
+
+  <section class="panel" id="tab-sarvam" data-panel="sarvam" hidden>
+    <header class="pagehead"><h1>Powered by Sarvam AI</h1><p>Ten Sarvam products, what each one does here, and whether we have seen it work with a real request.</p></header>
+    <div id="sarvam-area"></div>
+  </section>
+
   <!-- SETTINGS -->
   <section class="panel" id="tab-settings" data-panel="settings" hidden>
-    <div class="banner"><img src="img/city-rain.webp" alt="A rainy city street seen through a window" width="640" height="1137"></div>
+    <header class="pagehead"><h1>Settings</h1><p>Your key, your languages, your interviewer’s voice.</p></header>
     <div class="card">
-      <h2>Settings</h2>
-      <label for="api-key">Sarvam API key</label>
+      <h2>Sarvam API key</h2>
+      <label for="api-key">Your key</label>
       <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…">
-      <p class="muted small">This site uses your own Sarvam API key. Create one at <a href="https://dashboard.sarvam.ai" target="_blank" rel="noopener">dashboard.sarvam.ai</a> → API keys, then paste it here. It is saved only in this browser (localStorage) and sent only to api.sarvam.ai. On a shared device, delete it when you finish.</p>
+      <p class="muted small">This site uses your own Sarvam API key. Create one at <a href="https://dashboard.sarvam.ai" target="_blank" rel="noopener">dashboard.sarvam.ai</a> → API keys, then paste it here. It is saved only in this browser (localStorage) and sent only to Sarvam. Document AI and dubbing pass through this site’s server function, which does not store it. On a shared device, delete it when you finish.</p>
       <div class="row">
         <button class="btn primary" data-act="save-key">Save key</button>
         <button class="btn ghost" data-act="test-key">Test key</button>
@@ -217,35 +267,47 @@
       <p class="err" id="key-err" hidden></p>
       <p class="small ok" id="key-ok" hidden></p>
 
-      <label for="sel-lang">Interview language</label>
+    </div>
+    <div class="card"><h2>Language and voice</h2>
+      <label for="sel-lang">My language (sets everything below)</label>
       <select id="sel-lang"></select>
+      <label for="set-mode">Interview mode</label>
+      <select id="set-mode" data-mode-select></select>
+      <p class="muted small" data-mode-note></p>
+      <details class="more"><summary>Set each language separately</summary><div class="grid2" id="lang-tasks"></div></details>
       <label for="sel-voice">Interviewer voice</label>
       <select id="sel-voice">
-        <option value="female">Female</option>
-        <option value="male">Male</option>
+        <option value="female">Best female voice for my language</option>
+        <option value="male">Best male voice for my language</option>
       </select>
+      <label for="sel-pace">Speaking speed</label>
+      <select id="sel-pace"><option value="0.8">Slow</option><option value="1">Normal</option><option value="1.2">Fast</option></select>
       <label class="check"><input type="checkbox" id="chk-autospeak"> Read each question aloud automatically</label>
-
-      <hr>
-      <button class="btn ghost danger" data-act="reset-data">Delete all my data</button>
+    </div>
+    <div class="card"><h2>My Sarvam voice agent (optional)</h2>
+      <p class="muted small">Create an interviewer agent in <a href="https://indus.sarvam.ai/samvaad" target="_blank" rel="noopener">Sarvam Voice Agents</a> and commit a version. In its instructions, use the variables <code>role</code>, <code>company</code>, <code>interviewer_profile</code>, <code>interviewer_brief</code>, <code>skills</code> and <code>language</code>. Then add its IDs here. Without an agent, the live interview uses the built-in voice.</p>
+      <label for="va-org">Organisation ID</label><input id="va-org" autocomplete="off" spellcheck="false">
+      <label for="va-workspace">Workspace ID</label><input id="va-workspace" autocomplete="off" spellcheck="false">
+      <label for="va-app">App ID</label><input id="va-app" autocomplete="off" spellcheck="false">
     </div>
     <div class="card" id="account-card">
       <h3>Account &amp; sync</h3>
-      <p class="muted small">Sign in to keep your data on another device. Your documents are saved to your account on this site — the resume is scrubbed of personal details (name, email, phone, links, address, DOB…) before upload, and your Sarvam API key is never uploaded.</p>
+      <p class="muted small">Sign in to move your data to another device. Personal details are cut from your resume before upload. Your interview answers and stories go up as you gave them. Your Sarvam API key is never uploaded.</p>
       <div id="account-body"></div>
     </div>
     <div class="card">
       <h3>Database</h3>
-      <p class="muted small">Everything is kept in a local document database (PouchDB) inside this browser — one JSON document per target, gap report and the site state. Export it as one file for backup, or import it on another device. The resume is scrubbed of personal details (name, email, phone, links, address, DOB…) before it is sent to the Sarvam API.</p>
+      <p class="muted small">Everything is kept in a local document database (PouchDB) inside this browser — one JSON document per target, interview plan, skill result, interview, lesson and story. Export it as one file for backup, or import it on another device. The resume is scrubbed of personal details (name, email, phone, links, address, DOB…) before it is sent to the Sarvam API.</p>
       <div class="row">
         <button class="btn ghost" data-act="db-export">Download database</button>
         <label class="btn ghost" style="margin:0">Import database<input type="file" id="db-import" accept=".json,application/json" style="display:none"></label>
       </div>
       <p class="muted small" id="db-status"></p>
+      <button class="btn ghost danger" data-act="reset-data">Delete all my data</button>
     </div>
     <div class="card">
       <h3>About this site</h3>
-      <p class="muted small">A website you open in any browser. Your resume, profile, jobs, targets and history live in this browser. Data leaves the browser only to: the Sarvam API (your resume with personal details removed, plus your questions and answers — for analysis, questions, scoring and speech), the three public job feeds (Arbeitnow, Remotive, Jobicy — no personal data), and your own account when you sign in and press Upload my data.</p>
+      <p class="muted small">A website you open in any browser. Your resume, profile, jobs, targets and history live in this browser. Data leaves the browser only to: the Sarvam API (your resume with personal details removed, plus your questions, answers, recordings and stories; a file you send to Document AI goes complete, with any personal details in it), the three public job feeds (Arbeitnow, Remotive, Jobicy — no personal data), and your own account when you sign in and press Upload my data.</p>
     </div>
   </section>
 
@@ -259,7 +321,15 @@
 <noscript><p class="card">This site needs JavaScript enabled.</p></noscript>
 
 <script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
-<script src="db.js?v=4"></script>
-<script src="app.js?v=30"></script>
+<script src="db.js?v=53"></script>
+<script src="js/sarvam.js?v=53"></script>
+<script src="js/integrations.js?v=53"></script>
+<script src="js/roles.js?v=53"></script>
+<script src="js/companies.js?v=53"></script>
+<script src="js/progress.js?v=53"></script>
+<script src="js/interview.js?v=53"></script>
+<script src="js/voice.js?v=53"></script>
+<script src="js/platform.js?v=53"></script>
+<script src="app.js?v=53"></script>
 </body>
 </html>

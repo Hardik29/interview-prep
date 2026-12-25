@@ -1,11 +1,8 @@
 const puppeteer = require('puppeteer-core');
-const fs = require('fs');
 const path = require('path');
 
-const BASE = 'http://localhost:8765/';
+const { CHROME, BASE, SHOTS, openTab } = require('./env.js');
 const consoleMsgs = [];
-const SHOTS = '/scratch/work/shots';
-fs.mkdirSync(SHOTS, { recursive: true });
 
 const RESUME = `HARDIK SINGH
 Data Analyst — Bengaluru
@@ -165,6 +162,7 @@ const stub = `(() => {
       }
       if (url.endsWith('/speech-to-text')) { (window.__stt = window.__stt || []).push(init.body instanceof FormData ? Array.from(init.body.keys()) : 'not-formdata'); return json({ transcript: 'I have two years of experience building dashboards in Power BI and SQL.' }); }
       if (url.endsWith('/text-to-speech')) { (window.__tts = window.__tts || []).push(JSON.parse(init.body)); return json({ audios: [WAV] }); }
+      if (url.endsWith('/v2/systemone')) return json({ answers: { skill: { choice: 's0', probabilities: { s0: 0.9 } }, on_topic: { noul: 0.9 }, evidence: { noul: 0.7 }, quality: { score: 2 } } });
       return new Response('{}', { status: 404 });
     }
     if (url.includes('/.netlify/functions/account')) {
@@ -198,12 +196,13 @@ const stub = `(() => {
 
 (async () => {
   const browser = await puppeteer.launch({
-    executablePath: '/usr/local/bin/chromium',
+    executablePath: CHROME,
     headless: true,
     protocolTimeout: 120000,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   });
   const page = await browser.newPage();
+  page.on('dialog', (d) => d.accept());
   await page.setViewport({ width: 360, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await page.evaluateOnNewDocument(stub);
 
@@ -226,7 +225,7 @@ const stub = `(() => {
   await shot('01-home-empty');
 
   // ---- settings: key ----
-  await page.click('.tab[data-tab="settings"]');
+  await openTab(page, 'settings');
   await page.type('#api-key', 'sk_test_stub_key');
   await tap('[data-act="test-key"]');
   await page.waitForFunction(() => document.querySelector('#toast').textContent.includes('Key works'), { timeout: 15000 });
@@ -236,7 +235,7 @@ const stub = `(() => {
   await shot('02-settings');
 
   // ---- resume ----
-  await page.click('.tab[data-tab="resume"]');
+  await openTab(page, 'resume');
   await page.type('#resume-text', RESUME);
   await tap('[data-act="analyse"]');
   await page.waitForSelector('#profile-card:not([hidden])', { timeout: 15000 });
@@ -244,7 +243,7 @@ const stub = `(() => {
   await shot('03-resume-profile');
 
   // ---- jobs ----
-  await page.click('.tab[data-tab="jobs"]');
+  await openTab(page, 'jobs');
   await tap('[data-act="find-jobs"]');
   await page.waitForSelector('.job', { timeout: 20000 });
   const jobTitles = await page.$$eval('.job h3', (els) => els.map((e) => e.textContent));
@@ -309,19 +308,19 @@ const stub = `(() => {
     await tap('[data-act="next-q"]');
     await sleep(300);
   }
-  await page.waitForFunction(() => document.body.textContent.includes('Session done'), { timeout: 10000 });
+  await page.waitForFunction(() => document.body.textContent.includes('Interview over'), { timeout: 10000 });
   log('DONE screen present');
   await shot('08-done');
 
   // ---- home after ----
-  await page.click('.tab[data-tab="home"]');
+  await openTab(page, 'home');
   await sleep(300);
   log('home stats:', await page.$eval('#home-stats', (e) => e.textContent.replace(/\s+/g, ' ').trim()));
   log('home history:', await page.$eval('#home-history', (e) => e.textContent.replace(/\s+/g, ' ').trim()).then((s) => s.slice(0, 120)));
   await shot('09-home-after');
 
   // ---- targets + gap analysis (SQLite) ----
-  await page.click('.tab[data-tab="targets"]');
+  await openTab(page, 'targets');
   await page.type('#t-role', 'Data Analyst');
   await page.type('#t-companies', 'Google, Databricks');
   await page.type('#t-pmin', '12');
@@ -368,7 +367,7 @@ const stub = `(() => {
   await page.waitForSelector('#home-checklist li');
   log('after reload stats:', await page.$eval('#home-stats', (e) => e.textContent.replace(/\s+/g, ' ').trim()));
   log('after reload — targets in docdb:', await page.evaluate(() => DB.all('target:').map((d) => d.role + ' / ' + d.company)));
-  await page.click('.tab[data-tab="jobs"]');
+  await openTab(page, 'jobs');
   await sleep(200);
   log('jobs chips:', await page.$$eval('#jobs-chips .chipbtn', (els) => els.map((e) => e.textContent).join(' | ')));
   log('target badges:', await page.$$eval('.pill.tgt', (els) => els.length));
@@ -394,7 +393,7 @@ const stub = `(() => {
   log('api calls seen (stub):', await page.evaluate(() => window.__apiCalls.length), '| key header sent:', await page.evaluate(() => (window.__apiCalls[0] || {}).key));
 
   // ---- account: sign up, upload, sign out, sign in, download ----
-  await page.click('.tab[data-tab="settings"]');
+  await openTab(page, 'settings');
   await sleep(200);
   await page.type('#acct-email', 'hardik@example.com');
   await page.type('#acct-password', 'secret123');
@@ -427,8 +426,10 @@ const stub = `(() => {
 
   log('--- console messages (' + consoleMsgs.length + ') ---');
   consoleMsgs.forEach((m) => log(m));
+  const bad = consoleMsgs.filter((m) => /^(error|PAGEERROR|REQFAIL)/.test(m) && !/blob:|ERR_ABORTED/.test(m));
 
   await browser.close();
+  if (bad.length) throw new Error(bad.length + ' console or network error(s)');
 })().catch((e) => {
   console.error('TEST FAILED:', e.message);
   console.log('--- console before failure ---');

@@ -1,0 +1,56 @@
+{
+  "at": "2026-12-25T21:07:38.338Z",
+  "results": {
+    "chat": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    },
+    "factory": {
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:07:37.840Z",
+      "detail": "14 models listed"
+    },
+    "prism": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    },
+    "saaras": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    },
+    "bulbul": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    },
+    "dictate": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    },
+    "translate": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    },
+    "docai": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    },
+    "agents": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: needs a browser, a microphone and your own agent"
+    },
+    "studio": {
+      "ok": false,
+      "ran": false,
+      "detail": "Not run: no SARVAM_API_KEY"
+    }
+  }
+}

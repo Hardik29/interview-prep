@@ -1,6 +1,11 @@
 [build]
-  publish = "interview-prep"
+  command = "cd netlify/functions && npm install --no-audit --no-fund && cd ../.. && npm run build"
+  publish = "dist"
   functions = "netlify/functions"
+
+[build.environment]
+  # the site has no runtime packages; the only root package is the browser test driver
+  NPM_FLAGS = "--omit=dev"
 
 [functions]
   node_bundler = "esbuild"

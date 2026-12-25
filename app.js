@@ -2,14 +2,11 @@
 
 /* ============================================================
    Interview Prep PWA — app logic
-   Sarvam API: chat (v2), speech-to-text (saaras:v4), text-to-speech (bulbul:v3)
+   State, resume, jobs, targets, skill quiz, account. Interviews: js/interview.js.
+   Journeys, skills, learning, history: js/platform.js. Sarvam client: js/sarvam.js.
    ============================================================ */
 
-const BUILD = 'v4.0 · 2026-12-25';
-const SARVAM = 'https://api.sarvam.ai';
-const CHAT_MODEL = 'sarvam-105b';
-const STT_MODEL = 'saaras:v4';
-const TTS_MODEL = 'bulbul:v3';
+const BUILD = 'v5.0 · 2026-12-26';
 const STORE_KEY = 'interviewprep.v1';
 const API_KEY_STORE = 'interviewprep.apikey';
 
@@ -25,6 +22,19 @@ const LANGS = [
   { code: 'pa-IN', name: 'ਪੰਜਾਬੀ (Punjabi)' },
   { code: 'ta-IN', name: 'தமிழ் (Tamil)' },
   { code: 'te-IN', name: 'తెలుగు (Telugu)' },
+  // supported by speech recognition, Dictate and Sarvam Translate only (see Sarvam.LANG_SUPPORT)
+  { code: 'as-IN', name: 'অসমীয়া (Assamese)' },
+  { code: 'ur-IN', name: 'اردو (Urdu)' },
+  { code: 'ne-IN', name: 'नेपाली (Nepali)' },
+  { code: 'kok-IN', name: 'कोंकणी (Konkani)' },
+  { code: 'ks-IN', name: 'कॉशुर (Kashmiri)' },
+  { code: 'sd-IN', name: 'سنڌي (Sindhi)' },
+  { code: 'sa-IN', name: 'संस्कृतम् (Sanskrit)' },
+  { code: 'sat-IN', name: 'ᱥᱟᱱᱛᱟᱲᱤ (Santali)' },
+  { code: 'mni-IN', name: 'মৈতৈলোন্ (Manipuri)' },
+  { code: 'brx-IN', name: 'बड़ो (Bodo)' },
+  { code: 'mai-IN', name: 'मैथिली (Maithili)' },
+  { code: 'doi-IN', name: 'डोगरी (Dogri)' },
 ];
 
 const DEFAULTS = {
@@ -42,6 +52,14 @@ const DEFAULTS = {
   gaps: [],
   practice: null,
   practiceDraft: { role: '', company: '', jd: '', round: 'Mixed', count: 5 },
+  // one language per task; Settings can change them together or separately
+  langs: { question: 'en-IN', recognition: 'en-IN', voice: 'en-IN', translation: 'hi-IN', feedback: 'en-IN', learning: 'en-IN' },
+  mode: 'native',
+  pace: 1,
+  chatModel: 'sarvam-105b',
+  voiceAgent: { org: '', workspace: '', app: '' },
+  sarvamLog: {},
+  prismStats: { n: 0, close: 0 },
 };
 
 /* ---------------- tiny helpers ---------------- */
@@ -55,7 +73,7 @@ function fmtDate(ms) {
   catch { return ''; }
 }
 function fmtScore(n) { const v = Number(n); return Number.isFinite(v) ? v.toFixed(1) : '—'; }
-function langName(code) { const l = LANGS.find((x) => x.code === code); return l ? l.name.replace(/\s*\(.*\)$/, '') : 'English'; }
+function langName(code) { const l = LANGS.find((x) => x.code === code); const m = l && l.name.match(/\((.+)\)$/); return m ? m[1] : 'English'; }
 
 let toastTimer;
 function toast(msg, kind = '') {
@@ -90,7 +108,14 @@ function setBusy(text) {
 /* ---------------- state ---------------- */
 let dbReady = false;
 let dbFailed = false;
-const ui = { jobFilter: 'all', gapError: null, quiz: null };
+const ui = { jobFilter: 'all', gapError: null, quiz: null, journeyId: null, skillsOf: null, historyOf: 'all', openSession: null, lesson: null, learn: null, scan: null, storyBlob: null };
+
+function langsFrom(code, base) {
+  const out = Object.assign({}, base);
+  ['question', 'recognition', 'voice', 'feedback', 'learning'].forEach((k) => { out[k] = code; });
+  if (code !== 'en-IN') out.translation = code;
+  return out;
+}
 
 function readState() {
   const base = structuredClone(DEFAULTS);
@@ -102,6 +127,9 @@ function readState() {
   const apiKey = localStorage.getItem(API_KEY_STORE) || (saved && saved.apiKey) || '';
   const out = Object.assign(base, saved || {}, { apiKey });
   out.practiceDraft = Object.assign(base.practiceDraft, (saved && saved.practiceDraft) || {});
+  out.voiceAgent = Object.assign(base.voiceAgent, (saved && saved.voiceAgent) || {});
+  // data saved before v5 has one language for everything
+  out.langs = saved && saved.langs ? Object.assign(base.langs, saved.langs) : langsFrom(out.language, base.langs);
   return out;
 }
 
@@ -138,147 +166,63 @@ async function flushSave() {
   }
 }
 
-/* ---------------- Sarvam API ---------------- */
-class ApiError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
-}
-
-function friendlyApiError(status, detail) {
-  let base = 'Sarvam API error ' + status + (detail ? ': ' + String(detail).slice(0, 300) : '');
-  if (status === 401 || status === 403) base += ' — check that your Sarvam API key is correct (Settings → Test key).';
-  else if (402) base += ' — your Sarvam account has no credits left.';
-  else if (status === 429) base += ' — rate limit hit. Wait a minute and try again.';
-  return base;
-}
-
-async function sarvamFetch(path, options) {
-  if (!state.apiKey) throw new ApiError('Add your Sarvam API key in Settings first.', 0);
-  let res;
-  try {
-    res = await fetch(SARVAM + path, options);
-  } catch (e) {
-    throw new ApiError('Could not reach the Sarvam API. Check your internet connection and try again.', 0);
-  }
-  if (!res.ok) {
-    let detail = '';
-    try {
-      const j = await res.json();
-      detail = (j && j.error && j.error.message) || (typeof (j && j.detail) === 'string' ? j.detail : '') || JSON.stringify(j);
-    } catch (e2) { /* body was not JSON */ }
-    throw new ApiError(friendlyApiError(res.status, detail), res.status);
-  }
-  return res;
-}
-
-async function sarvamChat(messages, opts = {}) {
-  const baseTokens = opts.maxTokens == null ? 2000 : opts.maxTokens;
-  for (let attempt = 0; ; attempt++) {
-    const body = {
-      model: CHAT_MODEL,
-      messages,
-      temperature: opts.temperature == null ? 0.4 : opts.temperature,
-      max_tokens: Math.round(baseTokens * Math.pow(2, attempt)),
-      reasoning_effort: opts.reasoning || 'none',   // with reasoning on, the token budget is spent on reasoning and content comes back empty
-    };
-    const res = await sarvamFetch('/v2/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'api-subscription-key': state.apiKey },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    const choice = data && data.choices && data.choices[0];
-    const content = choice && choice.message && choice.message.content;
-    if (content) return content;
-    // empty reply because the budget ran out -> retry with double the tokens (max 3 tries)
-    if (choice && choice.finish_reason === 'length' && attempt < 2) continue;
-    throw new ApiError('The model returned an empty reply' + (choice && choice.finish_reason ? ' (finish_reason: ' + choice.finish_reason + ')' : '') + '. Try again.', 0);
-  }
-}
-
-/* Pull the first JSON object/array out of a model reply (tolerates fences and prose). */
-function parseJsonReply(text) {
-  let t = String(text || '').trim();
-  const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence) t = fence[1].trim();
-  const start = t.search(/[{[]/);
-  if (start < 0) throw new Error('The model reply was not JSON.');
-  const open = t[start];
-  const close = open === '{' ? '}' : ']';
-  let depth = 0, inStr = false, escapeNext = false, end = -1;
-  for (let i = start; i < t.length; i++) {
-    const ch = t[i];
-    if (inStr) {
-      if (escapeNext) escapeNext = false;
-      else if (ch === '\\') escapeNext = true;
-      else if (ch === '"') inStr = false;
-    } else if (ch === '"') inStr = true;
-    else if (ch === open) depth++;
-    else if (ch === close) { depth--; if (depth === 0) { end = i; break; } }
-  }
-  if (end < 0) throw new Error('The model reply was cut off. Try again.');
-  try { return JSON.parse(t.slice(start, end + 1)); }
-  catch (e) { throw new Error('Could not read the model reply as JSON. Try again.'); }
-}
+/* ---------------- Sarvam adapters (the client itself is js/sarvam.js) ---------------- */
+Sarvam.configure({
+  getKey: () => state.apiKey,
+  getChatModel: () => state.chatModel,
+  onResult: (product, ok, detail) => {
+    const log = state.sarvamLog || (state.sarvamLog = {});
+    const rec = log[product] || (log[product] = {});
+    if (ok) { rec.okAt = Date.now(); rec.detail = String(detail || ''); rec.count = (rec.count || 0) + 1; rec.error = ''; }
+    else { rec.errorAt = Date.now(); rec.error = String(detail || '').slice(0, 200); }
+    save();
+  },
+});
+const sarvamChat = (messages, opts) => Sarvam.chat(messages, opts);
+const parseJsonReply = (text) => Sarvam.parseJsonReply(text);
 
 function asStrArr(v) {
   if (!Array.isArray(v)) return [];
   return v.map((x) => (typeof x === 'string' ? x : (x && (x.name || x.skill || x.title)) || '')).map((s) => s.trim()).filter(Boolean).slice(0, 20);
 }
 
-/* ---------------- speech ---------------- */
-async function transcribe(blob, langCode) {
-  const fd = new FormData();
-  const type = blob.type || 'audio/webm';
-  const ext = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
-  fd.append('file', blob, 'answer.' + ext);
-  fd.append('model', STT_MODEL);
-  if (langCode) fd.append('language_code', langCode);
-  const res = await sarvamFetch('/speech-to-text', {
-    method: 'POST',
-    headers: { 'api-subscription-key': state.apiKey },
-    body: fd,
-  });
-  const data = await res.json();
-  return String((data && data.transcript) || '').trim();
-}
-
-function speakerFor(lang, voice) {
-  if (voice === 'male') return 'shubh';
-  if (lang === 'ml-IN' || lang === 'od-IN') return 'neha';
-  return 'ishita';
-}
-
+/* ---------------- playback ---------------- */
 let currentAudio = null;
+let speakRun = 0;
 function stopSpeaking() {
+  speakRun++;
   if (currentAudio) {
     try { currentAudio.pause(); } catch (e) { /* ignore */ }
     currentAudio = null;
   }
+  document.body.classList.remove('speaking');
 }
 
-async function speak(text, langCode) {
+/* Speaks the text and resolves when playback ends or is stopped. Long text plays in pieces. */
+async function speak(text, langCode, opts = {}) {
   stopSpeaking();
-  const lang = langCode || state.language;
-  const res = await sarvamFetch('/text-to-speech', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'api-subscription-key': state.apiKey },
-    body: JSON.stringify({
-      text: String(text).slice(0, 2500),
-      language_code: lang,
-      model: TTS_MODEL,
-      speaker: speakerFor(lang, state.voice),
-      pace: 1.0,
-    }),
-  });
-  const data = await res.json();
-  const b64 = data && data.audios && data.audios[0];
-  if (!b64) throw new ApiError('Sarvam returned no audio for this text.', 0);
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
-  const audio = new Audio(url);
-  currentAudio = audio;
-  audio.onended = () => { URL.revokeObjectURL(url); if (currentAudio === audio) currentAudio = null; };
-  await audio.play();
+  const run = speakRun;
+  const lang = langCode || state.langs.voice;
+  const parts = Sarvam.splitText(text, 1500);
+  for (const part of parts) {
+    const blob = await Sarvam.synthesize(part, { lang, voice: state.voice, pace: opts.pace || state.pace });
+    if (run !== speakRun) return;
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    currentAudio = audio;
+    document.body.classList.add('speaking');
+    try {
+      await new Promise((resolve, reject) => {
+        audio.onended = resolve;
+        audio.onpause = resolve;
+        audio.onerror = () => reject(new Error('The audio could not be played.'));
+        audio.play().catch(reject);
+      });
+    } finally { URL.revokeObjectURL(url); }
+    if (run !== speakRun) return;
+  }
+  currentAudio = null;
+  document.body.classList.remove('speaking');
 }
 
 /* ---------------- resume parsing ---------------- */
@@ -333,9 +277,9 @@ async function handleResumeFile(file) {
     if (name.endsWith('.txt') || name.endsWith('.md')) text = await file.text();
     else if (name.endsWith('.pdf')) text = await readPdf(file);
     else if (name.endsWith('.docx')) text = await readDocx(file);
-    else throw new Error('Unsupported file type. Use PDF, DOCX or TXT — or paste the text.');
+    else throw new Error('Unsupported file type. Use PDF, DOCX or TXT — or paste the text. For photos and scans, use Document AI below.');
     text = (text || '').replace(/\u0000/g, '').trim();
-    if (text.length < 40) throw new Error('No readable text found in that file. If it is a scanned PDF, paste the text instead.');
+    if (text.length < 40) throw new Error('No readable text found in that file. If it is a scan, use Document AI below, or paste the text.');
     state.resumeText = text;
     state.resumeName = file.name;
     state.profile = null;
@@ -622,142 +566,6 @@ function officialSearchLinks(role, location) {
   ];
 }
 
-/* ---------------- practice ---------------- */
-function roundRule(round) {
-  if (round === 'Technical') return 'Technical round — EVERY question must test a role skill or a technical decision. No "tell me about yourself", no HR questions. type must be "technical".';
-  if (round === 'HR / screening') return 'HR / screening round — every question is about motivation, background, fit, salary, notice period or career goals. type must be "hr".';
-  if (round === 'Behavioural (STAR)') return 'Behavioural round — every question asks for a real past example (STAR story). type must be "behavioural".';
-  return 'Mixed round — 1 HR/motivation question first, then behavioural and technical questions.';
-}
-
-function generateQuestionsPrompt(cfg) {
-  const lang = langName(state.language);
-  const sys = 'You are an experienced hiring manager who writes realistic interview questions. Reply with valid JSON only — no prose, no markdown fences.';
-  const user = [
-    'CANDIDATE RESUME:',
-    scrubPii(state.resumeText).slice(0, 6000),
-    '',
-    'TARGET ROLE: ' + (cfg.role || 'not specified'),
-    'COMPANY: ' + (cfg.company || 'not specified'),
-    'ROUND: ' + cfg.round,
-    'JOB DESCRIPTION:',
-    cfg.jd ? cfg.jd.slice(0, 4000) : 'not provided',
-    '',
-    'ROUND RULE: ' + roundRule(cfg.round),
-    '',
-    'Write ' + cfg.count + ' interview questions for this candidate:',
-    '- probe specific claims, projects and gaps in the resume',
-    '- include questions drawn from the job description when one is given',
-    'Each question: ONE sentence, at most 30 words, asking one thing only. Never join two questions with "and" (e.g. no "walk me through X and explain Y"). No yes/no questions.',
-    'Every question must be written in ' + lang + (state.language === 'en-IN' ? '' : ' (use its own script)') + '.',
-    '',
-    'Return JSON: {"questions":[{"q":"...","type":"hr|behavioural|technical","why":"one short line on what the interviewer is checking"}]}',
-  ].join('\n');
-  return [{ role: 'system', content: sys }, { role: 'user', content: user }];
-}
-
-async function generateQuestions(cfg) {
-  const raw = await sarvamChat(generateQuestionsPrompt(cfg), { maxTokens: 2000, temperature: 0.5 });
-  const parsed = parseJsonReply(raw);
-  const list = (parsed && parsed.questions) || [];
-  const qs = list.map((q) => (typeof q === 'string' ? { q, type: 'general', why: '' } : { q: String(q.q || q.question || ''), type: String(q.type || 'general'), why: String(q.why || '') })).filter((q) => q.q.trim());
-  if (!qs.length) throw new Error('The model did not return any questions. Try again.');
-  return qs.slice(0, cfg.count);
-}
-
-function evaluatePrompt(q, answer) {
-  const lang = langName(state.language);
-  const sys = 'You are a strict but fair interview coach. Reply with valid JSON only — no prose, no markdown fences.';
-  const user = [
-    'CANDIDATE RESUME (excerpt):',
-    scrubPii(state.resumeText).slice(0, 3000),
-    '',
-    'TARGET ROLE: ' + (state.practice.role || 'not specified'),
-    'QUESTION: ' + q.q,
-    '',
-    "CANDIDATE'S ANSWER:",
-    answer,
-    '',
-    'Score the answer 0-10 on relevance, structure, specificity and evidence from the resume.',
-    'Write the "improve" items as short IMPERATIVE sentences (e.g. "Add the number to the dashboard result").',
-    'Do not penalise plausible detail that is not written in the resume.',
-    'The modelAnswer must be a complete 4-6 sentence answer in the candidate\'s voice.',
-    'Write every string in ' + lang + (state.language === 'en-IN' ? '' : ' (use its own script)') + '.',
-    'Return JSON: {"score": <number 0-10>, "verdict": "strong|ok|weak", "good": ["2-3 short points"], "improve": ["2-3 short points"], "modelAnswer": "a 4-6 sentence model answer", "followUp": "one follow-up question"}',
-  ].join('\n');
-  return [{ role: 'system', content: sys }, { role: 'user', content: user }];
-}
-
-async function evaluateAnswer(q, answer) {
-  const raw = await sarvamChat(evaluatePrompt(q, answer), { maxTokens: 1500, temperature: 0.3 });
-  const p = parseJsonReply(raw);
-  return {
-    score: Math.max(0, Math.min(10, Number(p.score) || 0)),
-    verdict: String(p.verdict || '').toLowerCase(),
-    good: asStrArr(p.good),
-    improve: asStrArr(p.improve),
-    modelAnswer: String(p.modelAnswer || '').trim(),
-    followUp: String(p.followUp || '').trim(),
-  };
-}
-
-/* ---- animated topic explainer (shown when an answer is weak) ---- */
-function explainPrompt(q, ans) {
-  const lang = langName(state.language);
-  const sys = 'You are an interview coach who explains ideas in plain words. Reply with valid JSON only — no prose, no markdown fences.';
-  const user = [
-    'The candidate answered this interview question weakly.',
-    'QUESTION: ' + q.q,
-    "CANDIDATE'S ANSWER: " + String(ans.text || '').slice(0, 1500),
-    'SCORE: ' + ans.feedback.score + '/10',
-    'FEEDBACK GAPS: ' + (ans.feedback.improve || []).join('; '),
-    'TARGET ROLE: ' + (state.practice.role || 'not specified'),
-    '',
-    'Explain the topic behind this question so the candidate can answer it next time. Stay factually correct — if you are not sure about a product-specific detail, keep the explanation general.',
-    'Write everything in ' + lang + (state.language === 'en-IN' ? '' : ' (use its own script)') + '.',
-    'Also pick ONE mini-simulation ONLY if it truly matches the concept: "partitions" (rows spread across partitions / data skew / salting), "pipeline" (data flowing through stages), "beforeafter" (a metric that got better), "steps" (a process in order), "watermark" (ONLY for event time vs processing time / late-arriving streaming events), or "cache" (ONLY for cache hit/miss or cache-aside). If none fits, use "none" — do not force a scene.',
-    'For "pipeline" add simData.stages: three short stage names for THIS topic. For "beforeafter" add simData.before, simData.after and simData.unit (use the numbers in your example).',
-    'Return JSON: {"topic":"2-4 words","oneLiner":"one sentence: what this topic is","points":[{"title":"2-5 words","detail":"one short sentence"} ... 3 to 4 points, in the order they should be learned],"example":"a concrete mini example in 1-2 sentences","tryThis":"one sentence: what to do differently next time","sim":"partitions|pipeline|beforeafter|steps|watermark|cache|none","simData":{"before":0,"after":0,"unit":"%","stages":["","",""]}}',
-  ].join('\n');
-  return [{ role: 'system', content: sys }, { role: 'user', content: user }];
-}
-
-async function explainTopic() {
-  const s = state.practice;
-  if (!s || s.phase !== 'feedback') return;
-  const ans = s.answers.find((a) => a.qIndex === s.idx);
-  if (!ans) return;
-  if (!state.apiKey) { toast('Add your Sarvam API key in Settings first.', 'err'); return; }
-  const q = s.questions[s.idx];
-  setBusy('Building your animated explanation…');
-  try {
-    const raw = await sarvamChat(explainPrompt(q, ans), { maxTokens: 1200, temperature: 0.4 });
-    const p = parseJsonReply(raw);
-    const points = (Array.isArray(p.points) ? p.points : [])
-      .map((x) => ({ title: String((x && x.title) || ''), detail: String((x && x.detail) || '') }))
-      .filter((x) => x.title || x.detail)
-      .slice(0, 4);
-    if (!points.length) throw new Error('The model did not return explanation points. Try again.');
-    s.explainer = {
-      qIndex: s.idx,
-      topic: String(p.topic || ''),
-      oneLiner: String(p.oneLiner || ''),
-      points,
-      example: String(p.example || ''),
-      tryThis: String(p.tryThis || ''),
-      sim: String(p.sim || ''),
-      simData: (p.simData && typeof p.simData === 'object') ? p.simData : null,
-    };
-    save();
-    renderPractice();
-    toast('Explained — watch the animation.');
-  } catch (e) {
-    toast(e.message || String(e), 'err');
-  } finally {
-    setBusy('');
-  }
-}
-
 /* ---------------- concept mini-sims (SVG + anime.js) ---------------- */
 function simHtml(kind, data) {
   if (!kind || kind === 'none') return '';
@@ -1040,182 +848,15 @@ function explainerHtml(e) {
   </div>`;
 }
 
-async function startPractice() {
-  const d = state.practiceDraft;
-  const role = (d.role || '').trim();
-  const perr = (m) => { setErr('practice-err', m); const el = $('#practice-err'); if (el && !el.hidden) el.scrollIntoView({ block: 'center' }); };
-  if (!state.apiKey) { perr('Add your Sarvam API key in Settings first.'); return; }
-  if (state.resumeText.trim().length < 60) { perr('Add your resume in the Resume tab first — the questions are built from it.'); return; }
-  if (!role) { perr('Enter the role you are practising for.'); return; }
-  setErr('practice-err', '');
-  setBusy('Writing your interview questions…');
-  try {
-    const cfg = { role, company: (d.company || '').trim(), jd: (d.jd || '').trim(), round: d.round || 'Mixed', count: Number(d.count) || 5 };
-    const questions = await generateQuestions(cfg);
-    state.practice = {
-      id: 's' + Date.now(),
-      startedAt: Date.now(),
-      role: cfg.role, company: cfg.company, jd: cfg.jd, round: cfg.round,
-      lang: state.language,
-      questions,
-      idx: 0,
-      phase: 'ask',
-      draft: '',
-      answers: [],
-    };
-    save();
-    renderPractice();
-    window.scrollTo({ top: 0 });
-    if (state.autospeak) speakQuestion();
-  } catch (e) {
-    perr(e.message || String(e));
-  } finally {
-    setBusy('');
-  }
-}
-
-async function speakQuestion() {
-  const s = state.practice;
-  if (!s) return;
-  const q = s.questions[s.idx];
-  try { await speak(q.q, s.lang || state.language); }
-  catch (e) { toast(e.message, 'err'); }
-}
-
-/* --- recording --- */
-let recorder = null, recChunks = [], recTimer = null, recStream = null, recStart = 0;
-
-function setMicUI(recording) {
-  const btn = $('#btn-mic');
-  if (btn) {
-    btn.textContent = recording ? 'Stop' : 'Record';
-    btn.classList.toggle('recording', recording);
-  }
-  const st = $('#mic-status');
-  if (st && !recording) st.textContent = 'Tip: keep each recording under 30 seconds — tap Stop when you finish, then record again to add more.';
-}
-
-function updateMicStatus(sec) {
-  const st = $('#mic-status');
-  if (st) st.textContent = 'Recording… ' + sec + 's / 28s — tap Stop when you are done.';
-}
-
-async function startRecording() {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser cannot record audio. Type your answer instead.');
-  if (!window.MediaRecorder) throw new Error('This browser cannot record audio. Type your answer instead.');
-  recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  recChunks = [];
-  const mr = new MediaRecorder(recStream);
-  recorder = mr;
-  mr.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
-  mr.onstop = async () => {
-    const type = mr.mimeType || 'audio/webm';
-    const blob = new Blob(recChunks, { type });
-    if (recStream) { recStream.getTracks().forEach((t) => t.stop()); recStream = null; }
-    recorder = null;
-    clearInterval(recTimer); recTimer = null;
-    setMicUI(false);
-    await handleRecording(blob);
-  };
-  mr.start();
-  recStart = Date.now();
-  setMicUI(true);
-  recTimer = setInterval(() => {
-    const sec = Math.round((Date.now() - recStart) / 1000);
-    updateMicStatus(sec);
-    if (sec >= 28) stopRecording();
-  }, 250);
-}
-
-function stopRecording() {
-  clearInterval(recTimer); recTimer = null;
-  if (recorder && recorder.state !== 'inactive') {
-    try { recorder.stop(); } catch (e) { /* ignore */ }
-  }
-}
-
-async function handleRecording(blob) {
-  if (!blob || blob.size < 1200) { toast('Recording was too short — try again.', 'err'); return; }
-  setBusy('Transcribing your answer…');
-  try {
-    const text = await transcribe(blob, state.language);
-    if (!text) { toast('No speech was detected in the recording.', 'err'); return; }
-    const ta = $('#p-answer');
-    if (ta) {
-      ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + text;
-      if (state.practice) { state.practice.draft = ta.value; save(); }
-    }
-  } catch (e) {
-    toast(e.message, 'err');
-  } finally {
-    setBusy('');
-  }
-}
-
-async function toggleRecording() {
-  if (recorder && recorder.state !== 'inactive') { stopRecording(); return; }
-  try {
-    await startRecording();
-  } catch (e) {
-    toast(e.message || String(e), 'err');
-    setMicUI(false);
-  }
-}
-
-async function submitAnswer() {
-  const s = state.practice;
-  if (!s || s.phase !== 'ask') return;
-  const text = ($('#p-answer') && $('#p-answer').value || '').trim();
-  if (text.length < 15) { toast('Write or record a longer answer first.', 'err'); return; }
-  const q = s.questions[s.idx];
-  setBusy('Scoring your answer…');
-  try {
-    const fb = await evaluateAnswer(q, text);
-    s.answers.push({ qIndex: s.idx, text, feedback: fb, at: Date.now() });
-    s.phase = 'feedback';
-    s.draft = text;
-    save();
-    renderPractice();
-  } catch (e) {
-    toast(e.message, 'err');
-  } finally {
-    setBusy('');
-  }
-}
-
-function nextQuestion() {
-  const s = state.practice;
-  if (!s) return;
-  if (s.idx + 1 >= s.questions.length) { finishSession(); return; }
-  s.idx += 1;
-  s.phase = 'ask';
-  s.draft = '';
-  save();
-  renderPractice();
-  window.scrollTo({ top: 0 });
-  if (state.autospeak) speakQuestion();
-}
-
-function finishSession() {
-  const s = state.practice;
-  const answered = s.answers.length;
-  const avg = answered ? s.answers.reduce((a, b) => a + (Number(b.feedback && b.feedback.score) || 0), 0) / answered : 0;
-  s.avg = Math.round(avg * 10) / 10;
-  s.phase = 'done';
-  s.finishedAt = Date.now();
-  state.history.unshift({ id: s.id, at: Date.now(), role: s.role, company: s.company, avg: s.avg, count: s.questions.length });
-  state.history = state.history.slice(0, 20);
-  save();
-  renderPractice(); renderHome();
-  window.scrollTo({ top: 0 });
-}
-
 /* ---------------- rendering ---------------- */
 const READY_W = { gap: 50, practice: 30, skills: 20 };
 
 function renderReadiness() {
   const el = $('#home-readiness');
   if (!el) return;
+  // each interview plan has its own readiness; this general card is for people without one
+  el.hidden = renderHomeJourneys();
+  if (el.hidden) { el.innerHTML = ''; return; }
   const targets = (state.targets || []).slice().sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
   const newest = targets[0] || null;
   const gap = newest
@@ -1226,7 +867,7 @@ function renderReadiness() {
   const hist = (state.history || []).filter((h) => typeof h.avg === 'number' && !isNaN(h.avg));
   const P = hist.length ? Math.round((hist.reduce((a, b) => a + b.avg, 0) / hist.length) * 10) : null;
   const doc = newest ? skillDocs[newest.id] : null;
-  const items = doc && doc.items ? Object.values(doc.items) : [];
+  const items = doc && doc.items ? Object.values(doc.items).filter((it) => it.attempts > 0) : [];   // levels guessed from the resume are not evidence
   const S = items.length ? Math.round(100 * items.filter((it) => it.score >= 70).length / items.length) : null;
 
   const parts = [];
@@ -1239,7 +880,7 @@ function renderReadiness() {
       <div class="ready-empty">
         <b id="readiness-num">—</b>
         <p id="readiness-label" class="muted">No score yet.</p>
-        <p id="readiness-note" class="muted small">Add a target and do one mock interview. A guide for you. Not an employer score.</p>
+        <p id="readiness-note" class="muted small">Pick a company and finish one interview to get a score. It is a guide for you. No employer sees it.</p>
       </div>
       <div class="row">
         <button class="btn ghost" data-act="go" data-tab="targets">Set a target</button>
@@ -1270,17 +911,19 @@ function renderHome() {
   const hasPractice = state.history.length > 0;
 
   const items = [
-    { done: hasKey, title: 'Add your Sarvam API key', sub: hasKey ? 'Saved in this browser' : 'You use your own Sarvam key — create one at dashboard.sarvam.ai, then paste it in Settings', tab: 'settings' },
+    { done: hasKey, title: 'Add your Sarvam API key', sub: hasKey ? 'Saved in this browser' : 'Get one at dashboard.sarvam.ai', tab: 'settings' },
     { done: hasResume, title: 'Add your resume', sub: hasResume ? (state.resumeName || 'Resume saved (' + state.resumeText.trim().length + ' characters)') : 'Paste it or upload a PDF / DOCX', tab: 'resume' },
-    { done: hasProfile, title: 'Analyse your resume', sub: hasProfile ? (state.profile.headline || 'Profile ready') : 'Get target roles, skills and search keywords', tab: 'resume' },
-    { done: hasJobs, title: 'Find live openings', sub: hasJobs ? state.jobs.length + ' matched · updated ' + fmtDate(state.jobsAt) : 'Ranked from three live job feeds', tab: 'jobs' },
-    { done: (state.targets || []).length > 0, title: 'Set your targets', sub: (state.targets || []).length ? (state.targets.length + ' target(s): ' + (state.targets[0].role || '')) : 'Role, companies, package — then gap analysis', tab: 'targets' },
-    { done: hasPractice, title: 'Do a mock interview', sub: hasPractice ? state.history.length + ' session(s) done' : 'Answer by voice or typing, get a score', tab: 'practice' },
+    { done: hasProfile, title: 'Analyse your resume', sub: hasProfile ? (state.profile.headline || 'Profile ready') : 'Find the roles and skills it points to', tab: 'resume' },
+    { done: hasJobs, title: 'Find live openings', sub: hasJobs ? state.jobs.length + ' matched · updated ' + fmtDate(state.jobsAt) : 'Best match first', tab: 'jobs' },
+    { done: (state.targets || []).length > 0, title: 'Pick a company', sub: (state.targets || []).length ? (state.targets.length + ' target(s): ' + (state.targets[0].role || '')) : 'It gets its own plan and score', tab: 'targets' },
+    { done: hasPractice, title: 'Answer out loud', sub: hasPractice ? state.history.length + ' session(s) done' : 'Or type, if you are on the bus', tab: 'practice' },
   ];
 
-  $('#home-checklist').innerHTML = items.map((it) => `
+  const left = items.filter((it) => !it.done).length;
+  $('#home-start').hidden = !left;
+  $('#home-checklist').innerHTML = items.map((it, i) => `
     <li class="${it.done ? 'done' : ''}">
-      <span class="tick">${it.done ? '✓' : '·'}</span>
+      <span class="tick">${it.done ? '✓' : i + 1}</span>
       <span class="body"><strong>${esc(it.title)}</strong><span>${esc(it.sub)}</span></span>
       <button class="btn ghost go" data-act="go" data-tab="${it.tab}">${it.done ? 'Open' : 'Go'}</button>
     </li>`).join('');
@@ -1297,7 +940,7 @@ function renderHome() {
     </div>`;
 
   $('#home-history').innerHTML = state.history.length
-    ? state.history.map((h) => `
+    ? state.history.slice(0, 5).map((h) => `
       <div class="history-item">
         <div><div class="h-title">${esc(h.role || 'Mock interview')}${h.company ? ' · ' + esc(h.company) : ''}</div>
         <div class="h-sub">${fmtDate(h.at)} · ${h.count} question(s)</div></div>
@@ -1324,7 +967,8 @@ function renderResume() {
     <ul>${(p.strengths || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
     <h4>Watch out for</h4>
     <ul>${(p.gaps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
-    <p class="muted small">Search keywords: ${esc((p.queries || []).join(', '))}</p>`;
+    <p class="muted small">Search keywords: ${esc((p.queries || []).join(', '))}</p>
+    <div class="row">${trButton('profile')}</div>${trBox('profile')}`;
 }
 
 function renderJobs() {
@@ -1380,105 +1024,11 @@ function renderJobs() {
       <div class="row">
         <a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Open posting</a>
         <button class="btn primary" data-act="practice-job" data-idx="${i}">Practice for this</button>
+        <button class="btn ghost" data-act="target-job" data-idx="${i}">Add as target</button>
+        ${j.desc ? trButton('job:' + i) : ''}
       </div>
-    </article>`).join('') || (state.jobs.length ? '<div class="card"><p class="muted">No jobs match this filter.</p></div>' : '');
-}
-
-function renderPractice() {
-  const setup = $('#practice-setup');
-  const sess = $('#practice-session');
-  const s = state.practice;
-
-  if (!s) {
-    setup.hidden = false;
-    sess.hidden = true;
-    sess.innerHTML = '';
-    const d = state.practiceDraft;
-    if (!d.role) d.role = (state.targets && state.targets[0] && state.targets[0].role) || (state.profile && state.profile.roles && state.profile.roles[0]) || '';
-    const setVal = (sel, v) => { const el = $(sel); if (el && document.activeElement !== el) el.value = v; };
-    setVal('#p-role', d.role || '');
-    setVal('#p-company', d.company || '');
-    setVal('#p-jd', d.jd || '');
-    setVal('#p-round', d.round || 'Mixed');
-    setVal('#p-count', String(d.count || 5));
-    return;
-  }
-
-  setup.hidden = true;
-  sess.hidden = false;
-  sess.innerHTML = s.phase === 'done' ? doneHtml(s) : sessionHtml(s);
-  playExplainer();
-}
-
-function sessionHtml(s) {
-  const q = s.questions[s.idx];
-  const total = s.questions.length;
-  const ans = s.answers.find((a) => a.qIndex === s.idx);
-
-  let html = `
-    <div class="card qcard">
-      <div class="qmeta">
-        <span class="pill">Question ${s.idx + 1} of ${total}</span>
-        <span class="pill type">${esc(q.type || 'general')}</span>
-        <span class="pill">${esc(s.role || '')}</span>
-      </div>
-      <p class="qtext">${esc(q.q)}</p>
-      ${q.why ? `<p class="why">What they are checking: ${esc(q.why)}</p>` : ''}
-      <div class="row"><button class="btn ghost" data-act="speak-q">Play question</button></div>
-    </div>`;
-
-  if (s.phase === 'ask') {
-    html += `
-    <div class="card">
-      <label for="p-answer">Your answer</label>
-      <textarea id="p-answer" rows="6" placeholder="Tap Record and speak, or type here…">${esc(s.draft || '')}</textarea>
-      <div class="row">
-        <button class="btn" data-act="mic" id="btn-mic">Record</button>
-        <button class="btn primary" data-act="submit-answer">Submit</button>
-      </div>
-      <p class="muted small" id="mic-status">Tip: keep each recording under 30 seconds — tap Stop when you finish, then record again to add more.</p>
-    </div>`;
-  } else if (s.phase === 'feedback' && ans) {
-    const f = ans.feedback;
-    const weak = (Number(f.score) || 0) < 7 || f.verdict === 'weak';
-    const exp = s.explainer && s.explainer.qIndex === s.idx ? s.explainer : null;
-    html += `
-    <div class="card fbcard">
-      <div class="score">${fmtScore(f.score)}<span class="muted" style="font-size:1rem"> / 10</span></div>
-      <div class="verdict ${esc(f.verdict)}">${esc(f.verdict || '')}</div>
-      <h4>What worked</h4>
-      <ul>${(f.good || []).map((x) => `<li>${esc(x)}</li>`).join('') || '<li>—</li>'}</ul>
-      <h4>What to improve</h4>
-      <ul>${(f.improve || []).map((x) => `<li>${esc(x)}</li>`).join('') || '<li>—</li>'}</ul>
-      ${f.modelAnswer ? `<details><summary>Model answer</summary><p>${esc(f.modelAnswer)}</p></details>` : ''}
-      ${f.followUp ? `<p class="why" style="margin-top:10px"><strong>Follow-up to think about:</strong> ${esc(f.followUp)}</p>` : ''}
-      <h4>Your answer</h4>
-      <p class="answer-quote">${esc(ans.text)}</p>
-      ${weak && !exp ? '<div class="row"><button class="btn ghost" data-act="explain">Explain this topic — animated</button></div>' : ''}
-      <div class="row">
-        <button class="btn primary" data-act="next-q">${s.idx + 1 >= total ? 'See my result' : 'Next question'}</button>
-      </div>
-    </div>${exp ? explainerHtml(exp) : ''}`;
-  }
-  return html;
-}
-
-function doneHtml(s) {
-  const rows = s.questions.map((q, i) => {
-    const a = s.answers.find((x) => x.qIndex === i);
-    return `<div class="history-item">
-      <div><div class="h-title">${esc(q.q)}</div><div class="h-sub">${a ? esc((a.feedback && a.feedback.verdict) || '') : 'not answered'}</div></div>
-      <div class="h-score">${a ? fmtScore(a.feedback.score) + '/10' : '—'}</div>
-    </div>`;
-  }).join('');
-  return `
-    <div class="card">
-      <h2>Session done</h2>
-      <p><strong style="font-size:2rem">${fmtScore(s.avg)} / 10</strong> <span class="muted">average across ${s.answers.length} answer(s)</span></p>
-      <p class="muted small">${esc(s.role || '')}${s.company ? ' · ' + esc(s.company) : ''} · ${esc(s.round || '')}</p>
-    </div>
-    <div class="card"><h3>Your answers</h3>${rows}</div>
-    <div class="row"><button class="btn primary" data-act="new-session">New mock interview</button></div>`;
+      ${trBox('job:' + i)}
+    </article>`).join('') || (state.jobs.length ? '<div class="card"><p class="muted">Nothing here for this filter. Try All.</p></div>' : '');
 }
 
 function renderSettings() {
@@ -1486,10 +1036,16 @@ function renderSettings() {
   if (keyInput && document.activeElement !== keyInput) keyInput.value = state.apiKey;
   const sel = $('#sel-lang');
   if (sel && !sel.options.length) {
-    sel.innerHTML = LANGS.map((l) => `<option value="${l.code}">${esc(l.name)}</option>`).join('');
+    sel.innerHTML = langOptions(Sarvam.LANG_SUPPORT.chat, state.language);
   }
   if (sel) sel.value = state.language;
-  $('#sel-voice').value = state.voice;
+  const voice = $('#sel-voice');
+  if (voice.options.length < 3) {
+    const opt = (n) => `<option value="${n}">${n[0].toUpperCase() + n.slice(1)}</option>`;
+    voice.insertAdjacentHTML('beforeend', `<optgroup label="Female voices">${Sarvam.VOICES.female.map(opt).join('')}</optgroup><optgroup label="Male voices">${Sarvam.VOICES.male.map(opt).join('')}</optgroup>`);
+  }
+  voice.value = state.voice;
+  renderPlatformSettings();
   $('#chk-autospeak').checked = !!state.autospeak;
 }
 
@@ -1503,16 +1059,25 @@ function render() {
   renderDbStatus();
   renderAccount();
   renderQuiz();
+  renderPlatform();
+  renderScan();
+  renderLive();
 }
 
 /* ---------------- navigation ---------------- */
-const TABS = ['home', 'resume', 'jobs', 'targets', 'practice', 'settings'];
+const TABS = ['home', 'resume', 'jobs', 'targets', 'practice', 'skills', 'studio', 'history', 'sarvam', 'settings'];
 function showTab(name) {
   if (!TABS.includes(name)) name = 'home';
-  $$('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  $$('.tab').forEach((b) => { const on = b.dataset.tab === name; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#nav').classList.remove('open');
+  $('#btn-more').setAttribute('aria-expanded', 'false');
+  $('#btn-more').classList.toggle('active', !!$('.tab.more-item.active'));
   $$('.panel').forEach((p) => { p.hidden = p.dataset.panel !== name; });
   stopSpeaking();
   if (name === 'home') renderHome();
+  if (name === 'skills') renderSkills();
+  if (name === 'history') renderHistory();
+  if (name === 'sarvam') { renderSarvam(); if (!verification) loadVerification(); }
   window.scrollTo({ top: 0 });
   try { history.replaceState(null, '', '#' + name); } catch (e) { /* ignore */ }
 }
@@ -1553,7 +1118,7 @@ async function testKey() {
 }
 
 async function resetData() {
-  if (!window.confirm('Delete your resume, targets, gap reports, history and API key from this browser?')) return;
+  if (!window.confirm('Delete your resume, targets, interview plans, skill results, lessons, stories, history and API key from this browser?')) return;
   try { if (dbReady) await DB.wipe(); } catch (e) { /* ignore */ }
   try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(API_KEY_STORE); } catch (e) { /* ignore */ }
   state = structuredClone(DEFAULTS);
@@ -1579,7 +1144,7 @@ async function handleDbImport(file) {
 function loadTargets() {
   if (!dbReady) return;
   state.targets = DB.all('target:')
-    .map((d) => ({ id: d.id, role: d.role, company: d.company, package_min: d.package_min, package_max: d.package_max, location: d.location, level: d.level, created_at: d.created_at }))
+    .map((d) => ({ id: d.id, role: d.role, company: d.company, package_min: d.package_min, package_max: d.package_max, location: d.location, level: d.level, family: d.family || 'auto', jd: d.jd || '', notes: d.notes || '', created_at: d.created_at }))
     .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
 }
 
@@ -1620,7 +1185,7 @@ function pkgText(t) {
 }
 
 function targetBrief(t) {
-  return ['ROLE: ' + t.role, 'COMPANY: ' + (t.company || 'any'), 'PACKAGE: ' + pkgText(t), 'LOCATION: ' + (t.location || 'India'), 'LEVEL: ' + (t.level || 'not specified')].join('\n');
+  return ['ROLE: ' + t.role, 'COMPANY: ' + (t.company || 'any'), 'PACKAGE: ' + pkgText(t), 'LOCATION: ' + (t.location || 'India'), 'LEVEL: ' + (t.level || 'not specified')].concat(t.jd ? ['JOB DESCRIPTION: ' + t.jd.slice(0, 4000)] : []).join('\n');
 }
 
 function roleReqPrompt(t) {
@@ -1664,25 +1229,31 @@ async function saveTarget() {
   const pmax = $('#t-pmax').value === '' ? null : Number($('#t-pmax').value);
   const location = ($('#t-loc').value || '').trim();
   const level = $('#t-level').value;
+  const family = $('#t-family').value || 'auto';
+  const jd = ($('#t-jd').value || '').trim().slice(0, 20000);
+  const notes = ($('#t-notes').value || '').trim().slice(0, 6000);
   if (pmin != null && pmax != null && pmax < pmin) { setErr('target-err', 'Package max must be at least the min.'); return; }
   const dup = (state.targets || []).some((t) => String(t.role).toLowerCase() === role.toLowerCase() && String(t.company || '').toLowerCase() === company.toLowerCase());
   if (dup) { setErr('target-err', 'You already have a target for this role and company.'); return; }
   const id = Date.now();
-  await DB.put({ _id: 'target:' + id, id, type: 'target', role, company, package_min: pmin, package_max: pmax, location, level, created_at: id });
+  await DB.put({ _id: 'target:' + id, id, type: 'target', role, company, package_min: pmin, package_max: pmax, location, level, family, jd, notes, created_at: id });
   loadTargets();
   save();
   setErr('target-err', '');
-  ['t-role', 't-companies', 't-pmin', 't-pmax', 't-loc'].forEach((id) => { const el = $('#' + id); if (el) el.value = ''; });
+  ['t-role', 't-companies', 't-pmin', 't-pmax', 't-loc', 't-jd', 't-notes'].forEach((id) => { const el = $('#' + id); if (el) el.value = ''; });
   renderTargets(); renderJobs(); renderHome(); renderDbStatus();
   toast('Target saved.');
 }
 
 async function deleteTarget(id) {
+  const plans = journeys().filter((j) => j.targetId === id);
+  if (!window.confirm('Delete this target' + (plans.length ? ', its ' + plans.length + ' interview plan(s) and their skill results' : ' and its gap report') + '? Your interview history stays.')) return;
+  for (const j of plans) await removeJourneyData(j.id);
   await DB.remove('target:' + id);
   await DB.remove('skills:' + id);
   for (const g of (state.gaps || []).filter((x) => x.target_id === id)) await DB.remove('gap:' + g.id);
   loadTargets(); loadGaps(); loadSkills();
-  save(); renderTargets(); renderJobs(); renderHome(); renderDbStatus();
+  save(); renderTargets(); renderJobs(); renderHome(); renderDbStatus(); renderPlatform(); renderPractice();
 }
 
 async function runGap(targetId) {
@@ -1737,6 +1308,7 @@ function gapReportHtml(g) {
       <ul class="skilllist">${skills.map((x) => `<li class="${cls(x.have)}"><b>${esc(x.skill)}</b> <span class="tag">${esc(x.have)}</span>${x.priority ? `<span class="tag pri">${esc(x.priority)}</span>` : ''}${x.evidence ? `<div class="small muted">${esc(x.evidence)}</div>` : ''}${x.howToClose ? `<div class="small">→ ${esc(x.howToClose)}</div>` : ''}</li>`).join('')}</ul>` : ''}
     ${(d.next || []).length ? `<h4>Next steps</h4><ol class="small">${d.next.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
     ${(d.trends || []).length ? `<h4>Trending for this role</h4><ul class="small">${d.trends.map((x) => `<li>${esc(x.item || x)}${x.why ? ' — ' + esc(x.why) : ''}</li>`).join('')}</ul>` : ''}
+    <div class="row">${trButton('gap:' + g.id)}</div>${trBox('gap:' + g.id)}
     <p class="muted small">Analysed ${fmtDate(g.created_at)}</p>
   </div>`;
 }
@@ -1746,7 +1318,7 @@ function renderTargets() {
   if (!list) return;
   const ts = state.targets || [];
   if (!ts.length) {
-    list.innerHTML = '<div class="card"><p class="muted">No targets yet. Add one above — the gap analysis will compare your resume with that role.</p></div>';
+    list.innerHTML = '<div class="card"><p class="muted">Nobody on the list yet. Add the company you keep checking the careers page of, and we will hold your resume up against the job.</p></div>';
     return;
   }
   list.innerHTML = ts.map((t) => {
@@ -1760,6 +1332,12 @@ function renderTargets() {
         <button class="btn primary" data-act="gap" data-id="${t.id}">${rep ? 'Re-run gap analysis' : 'Gap analysis'}</button>
         <button class="btn ghost" data-act="del-target" data-id="${t.id}">Delete</button>
       </div>
+      <h4>Interview plans</h4>
+      <div class="row">${(String(t.company || '').split(/[,;\n]+/).map((c) => c.trim()).filter(Boolean).concat(t.company ? [] : [''])).map((c) => {
+        const j = journeys().find((x) => x.targetId === t.id && x.company === c);
+        return j ? `<button class="btn ghost" data-act="open-journey" data-id="${esc(j.id)}">Open ${esc(c || t.role)} plan</button>`
+          : `<button class="btn" data-act="build-journey" data-id="${t.id}" data-company="${esc(c)}">Build ${esc(c || t.role)} plan</button>`;
+      }).join('')}</div>
       ${ui.gapError && ui.gapError.targetId === t.id ? `<p class="err">${esc(ui.gapError.message)}</p>` : ''}
       ${rep ? gapReportHtml(rep) : ''}
       ${skillRankingHtml(t)}
@@ -1980,7 +1558,7 @@ function skillRankingHtml(t) {
   return `<div class="skillrank">
     ${dueHtml}
     <h4>Skill ranking for this job</h4>
-    <p class="muted small">Your level per skill for ${esc(t.role)}. Answer a question to raise it — come back every day.</p>
+    <p class="muted small">Your level in each skill for ${esc(t.role)}. A question a day moves these.</p>
     <ul class="ranklist">${items.map((it) => `<li>
       <span class="rname" title="${esc(it.skill)}">${esc(it.skill)}</span>
       <span class="bar"><i style="width:${Math.max(0, Math.min(100, it.score))}%"></i></span>
@@ -2001,6 +1579,7 @@ function quizQuestionPrompt(t, skill, prev) {
     '- one question only, at most 30 words, asking one thing',
     '- practical, not trivia',
   ];
+  if (state.langs.learning !== 'en-IN') lines.push('- write the question and hint in ' + writeIn(state.langs.learning));
   if (prev && prev.length) lines.push('- do NOT repeat these earlier questions; ask about a different angle: ' + prev.map((x) => '"' + String(x).slice(0, 90) + '"').join(' | '));
   lines.push('Return JSON: {"question":"...","hint":"one short hint"}');
   return [{ role: 'system', content: sys }, { role: 'user', content: lines.join('\n') }];
@@ -2016,7 +1595,9 @@ function quizGradePrompt(q, answer) {
     '',
     'Grade the answer. Check the answer word by word before calling anything missing — if the answer already says it, it is NOT missing.',
     'The "missing" field must be short, must not start with the word "missing", and must be an empty string when the answer is correct.',
-    'Return JSON: {"verdict":"correct|partial|wrong","explanation":"2-3 sentences on the right idea","missing":"what was missing (empty string if nothing)"}',
+    'Write the explanation and "missing" in ' + writeIn(state.langs.learning) + '.',
+    '"subskill" is the narrow topic tested, in English, 1-4 words.',
+    'Return JSON: {"subskill":"...","verdict":"correct|partial|wrong","explanation":"2-3 sentences on the right idea","missing":"what was missing (empty string if nothing)"}',
   ].join('\n');
   return [{ role: 'system', content: sys }, { role: 'user', content: user }];
 }
@@ -2031,6 +1612,7 @@ function skillExplainPrompt(q) {
     'QUESTION: ' + q.question,
     'THEIR ANSWER: ' + (q.answer || ''),
     '',
+    'Write everything in ' + writeIn(state.langs.learning) + '.',
     'Explain the concept they need to understand, simply. Stay factually correct — if you are not sure about a product-specific detail, keep the explanation general.',
     'Also pick ONE mini-simulation ONLY if it truly matches the concept: "partitions" (rows spread across partitions / data skew / salting), "pipeline" (data flowing through stages), "beforeafter" (a metric that got better), "steps" (a process in order), "watermark" (ONLY for event time vs processing time / late-arriving streaming events), or "cache" (ONLY for cache hit/miss or cache-aside). If none fits, use "none" — do not force a scene.',
     'For "pipeline" add simData.stages: three short stage names for THIS topic. For "beforeafter" add simData.before, simData.after and simData.unit (use the numbers in your example).',
@@ -2050,27 +1632,28 @@ async function rememberQuizQuestion(targetId, skill, question) {
   loadSkills();
 }
 
-async function startQuiz(targetId, skill) {
+/* A skill check for a target (targetId) or for an interview plan (journeyId). */
+async function startQuiz(targetId, skill, journeyId) {
   if (!state.apiKey) { toast('Add your Sarvam API key in Settings first.', 'err'); return; }
-  const t = (state.targets || []).find((x) => x.id === targetId);
+  const t = journeyId ? journeyById(journeyId) : (state.targets || []).find((x) => x.id === targetId);
   if (!t) return;
   const doc = skillDocs[targetId];
-  const prev = (doc && doc.items && doc.items[String(skill).toLowerCase().trim()] && doc.items[String(skill).toLowerCase().trim()].asked) || [];
-  ui.quiz = { targetId, skill, phase: 'loading' };
+  const prev = journeyId ? evidenceFor(journeyId).filter((e) => e.source === 'quiz' && e.question && Progress.key(e.skill) === Progress.key(skill)).sort((a, b) => a.at - b.at).slice(-6).map((e) => e.question) : (doc && doc.items && doc.items[String(skill).toLowerCase().trim()] && doc.items[String(skill).toLowerCase().trim()].asked) || [];
+  ui.quiz = { targetId, journeyId, skill, phase: 'loading' };
   renderQuiz();
-  const area = $('#quiz-area');
+  const area = quizArea();
   if (area) area.scrollIntoView({ block: 'start' });
   setBusy('Writing a practice question…');
   try {
     const raw = await sarvamChat(quizQuestionPrompt(t, skill, prev), { maxTokens: 400, temperature: 0.5 });
     const p = parseJsonReply(raw);
-    ui.quiz = { targetId, skill, phase: 'answer', question: String(p.question || ''), hint: String(p.hint || '') };
+    ui.quiz = { targetId, journeyId, skill, phase: 'answer', question: String(p.question || ''), hint: String(p.hint || '') };
     renderQuiz();
-    const qa = $('#quiz-area');
+    const qa = quizArea();
     if (qa) qa.scrollIntoView({ block: 'start' });
-    if (ui.quiz.question) await rememberQuizQuestion(targetId, skill, ui.quiz.question);
+    if (ui.quiz.question && !journeyId) await rememberQuizQuestion(targetId, skill, ui.quiz.question);
   } catch (e) {
-    ui.quiz = { targetId, skill, phase: 'error', error: e.message || String(e) };
+    ui.quiz = { targetId, journeyId, skill, phase: 'error', error: e.message || String(e) };
   } finally {
     setBusy('');
     renderQuiz();
@@ -2089,8 +1672,17 @@ async function submitQuiz() {
     const v = String(p.verdict || '').toLowerCase();
     const verdict = ['correct', 'partial', 'wrong'].includes(v) ? v : 'partial';
     const delta = verdict === 'correct' ? 15 : verdict === 'partial' ? 7 : 2;
-    const oldScore = skillScore(q.targetId, q.skill);
-    const newScore = await bumpSkill(q.targetId, q.skill, delta, verdict);
+    let oldScore, newScore;
+    if (q.journeyId) {
+      const level = () => readyFor(journeyById(q.journeyId)).levels.find((l) => l.name === q.skill);
+      oldScore = (level() || {}).level;
+      await addEvidence({ at: Date.now(), journeyId: q.journeyId, skill: q.skill, subskill: String(p.subskill || '').slice(0, 60), score: verdict === 'correct' ? 90 : verdict === 'partial' ? 55 : 20, source: 'quiz', question: q.question.slice(0, 200) });
+      newScore = (level() || {}).level;
+      renderPlatform();
+    } else {
+      oldScore = skillScore(q.targetId, q.skill);
+      newScore = await bumpSkill(q.targetId, q.skill, delta, verdict);
+    }
     const realDelta = newScore - oldScore;
     renderReadiness();
     ui.quiz = Object.assign({}, q, {
@@ -2129,11 +1721,12 @@ async function quizExplain() {
   }
 }
 
+function quizArea() { return $(ui.quiz && ui.quiz.journeyId ? '#skill-quiz' : '#quiz-area'); }
 function renderQuiz() {
-  const el = $('#quiz-area');
-  if (!el) return;
   const q = ui.quiz;
-  if (!q) { el.innerHTML = ''; return; }
+  ['#skill-quiz', '#quiz-area'].forEach((id) => { const e = $(id); if (e && (!q || e !== quizArea())) e.innerHTML = ''; });
+  const el = quizArea();
+  if (!el || !q) return;
   if (q.phase === 'loading') {
     el.innerHTML = `<div class="card"><p class="muted">Writing a question on <strong>${esc(q.skill)}</strong>…</p></div>`;
     return;
@@ -2166,10 +1759,10 @@ function renderQuiz() {
       <p class="answer-quote">${esc(q.answer)}</p>
       ${q.explanation ? `<p class="small">${esc(q.explanation)}</p>` : ''}
       ${q.missing ? `<p class="small"><strong>Missing:</strong> ${esc(q.missing)}</p>` : ''}
-      <p class="small"><strong>Skill score:</strong> ${q.oldScore} → ${q.newScore} (+${q.delta})</p>
+      <p class="small"><strong>Skill score:</strong> ${q.oldScore == null ? 'first result' : q.oldScore} → ${q.newScore}</p>
       <div class="row">
         <button class="btn ghost" data-act="quiz-explain">Explain with animation</button>
-        <button class="btn primary" data-act="quiz-next" data-target="${q.targetId}" data-skill="${esc(q.skill)}">Next question</button>
+        <button class="btn primary" data-act="quiz-next" data-target="${q.targetId || ''}" data-journey="${esc(q.journeyId || '')}" data-skill="${esc(q.skill)}">Next question</button>
         <button class="btn ghost" data-act="quiz-close">Close</button>
       </div>
     </div>${q.explainer ? explainerHtml(q.explainer) : ''}`;
@@ -2184,6 +1777,7 @@ function onClick(e) {
   const actEl = e.target.closest('[data-act]');
   if (!actEl) return;
   const act = actEl.dataset.act;
+  if (onPlatformAct(act, actEl.dataset)) return;
   switch (act) {
     case 'go': showTab(actEl.dataset.tab); break;
     case 'analyse': analyseResume(); break;
@@ -2200,7 +1794,7 @@ function onClick(e) {
     case 'quiz': startQuiz(Number(actEl.dataset.target), actEl.dataset.skill); break;
     case 'quiz-submit': submitQuiz(); break;
     case 'quiz-explain': quizExplain(); break;
-    case 'quiz-next': startQuiz(Number(actEl.dataset.target), actEl.dataset.skill); break;
+    case 'quiz-next': startQuiz(Number(actEl.dataset.target), actEl.dataset.skill, actEl.dataset.journey || undefined); break;
     case 'quiz-close': ui.quiz = null; renderQuiz(); break;
     case 'job-filter': ui.jobFilter = actEl.dataset.filter || 'all'; renderJobs(); break;
     case 'db-export': DB.exportFile().catch((e) => toast(e.message || String(e), 'err')); break;
@@ -2215,6 +1809,14 @@ function onClick(e) {
       state.practiceDraft = Object.assign({}, state.practiceDraft, { role: j.title, company: j.company, jd: j.desc || '' });
       state.practice = null;
       save(); renderPractice(); showTab('practice');
+      break;
+    }
+    case 'target-job': {
+      const j = state.jobs[Number(actEl.dataset.idx)];
+      if (!j) break;
+      $('#t-role').value = j.title; $('#t-companies').value = String(j.company || '').replace(/[,;]/g, ' '); $('#t-jd').value = j.desc || '';
+      showTab('targets');
+      toast('Check the details, then save the target.');
       break;
     }
     case 'start-practice': startPractice(); break;
@@ -2246,7 +1848,8 @@ function onInput(e) {
 
 function onChange(e) {
   const t = e.target;
-  if (t.id === 'sel-lang') { state.language = t.value; save(); }
+  if (onPlatformChange(t)) return;
+  if (t.id === 'sel-lang') { state.language = t.value; state.langs = langsFrom(t.value, state.langs); save(); renderPlatformSettings(); renderStudio(); }
   else if (t.id === 'sel-voice') { state.voice = t.value; save(); }
   else if (t.id === 'chk-autospeak') { state.autospeak = t.checked; save(); }
   else if (t.id === 'p-round') { state.practiceDraft.round = t.value; save(); }
@@ -2264,6 +1867,7 @@ async function init() {
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('change', onChange);
+  ['mouseover', 'focusin'].forEach((ev) => document.addEventListener(ev, chartTip));
 
   registerSW();   // before any await — the page's load event may already have fired
 

@@ -1,0 +1,18 @@
+{
+  "name": "interview-prep",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Company-specific interview preparation for every profession, in English and Indian languages, with Sarvam AI",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node scripts/dev-server.js",
+    "build": "node scripts/build.js",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "test:browser": "node tests/run_browser.js",
+    "verify:live": "node scripts/verify-live.js",
+    "docs": "node scripts/integration-docs.js"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}
