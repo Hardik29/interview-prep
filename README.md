@@ -12,7 +12,7 @@ Say it out loud before it counts. Interview Prep lets you rehearse the rounds a 
 - **Learning studio:** lessons that you can listen to, translate or dub, and a story bank that turns a spoken memory into a STAR draft.
 - **Resume and scans:** resume analysis, gap analysis, and Document AI for scans and certificates.
 - **Jobs:** openings from Adzuna India, Arbeitnow, Remotive and Jobicy. Sarvam 105B reads the 15 closest against the resume and gives each a fit score, a reason and the main gap. Sarvam has no web browsing product, so the job sites do the searching.
-- **Better answers in motion:** after any answer, the app marks each weak phrase and moves a stronger line into place, with optional narration.
+- **Better answers in motion:** after any answer, the app marks each weak phrase and moves a stronger line into place, with optional narration. A 3D bridge shows the same repair: vague parts sag, missing parts are gaps.
 - **Accounts:** the app opens after sign-in. Each account has its own data in the browser.
 
 ## Sarvam AI
@@ -50,7 +50,7 @@ Open **Settings**, enter a key from [dashboard.sarvam.ai](https://dashboard.sarv
 ## Tech stack
 
 - **Frontend:** HTML, CSS and vanilla JavaScript without a framework. PouchDB with IndexedDB for documents.
-- **Libraries:** PDF.js, Mammoth, anime.js, the Sarvam Voice Agents SDK and the Red Hat Display font, loaded from jsDelivr.
+- **Libraries:** PDF.js, Mammoth, anime.js, three.js (loaded only for the 3D bridge), the Sarvam Voice Agents SDK and the Red Hat Display font, loaded from jsDelivr.
 - **Server:** Vercel Functions, and Upstash Redis for accounts. Passwords are hashed with PBKDF2-SHA256.
 
 ## Accounts
@@ -65,7 +65,7 @@ The sign-in screen hides the app, but the page code is public, as on any website
 - `js/sarvam.js`: the only client for Sarvam APIs. `js/integrations.js`: the integration registry.
 - `js/roles.js`, `js/companies.js`, `js/progress.js`: role templates, public company facts and scoring.
 - `js/interview.js`, `js/voice.js`, `js/platform.js`: interviews, live voice, and plans, skills, studio and history.
-- `js/home.js`, `js/guard.js`, `js/motion.js`: sign-in and home, the personal-data guard, and the motion walkthrough.
+- `js/home.js`, `js/guard.js`, `js/motion.js`, `js/bridge.js`: sign-in and home, the personal-data guard, the motion walkthrough and its 3D bridge.
 - `api/`: accounts, job search and the Sarvam function. `server/`: storage and request handling.
 - `scripts/`: local server, build, live verification and documentation.
 - `data/sarvam-verification.json`: the recorded results of real Sarvam requests.
