@@ -2,6 +2,17 @@
 
 A browser based interview preparation app. It helps you review your resume, find relevant jobs, plan target roles, and practise interviews.
 
+## Tech stack
+
+- **Frontend:** HTML, CSS, and vanilla JavaScript. No framework or build step.
+- **Browser storage:** PouchDB with IndexedDB for app documents; `localStorage` for the API key and account session details.
+- **Resume parsing:** PDF.js for PDF files and Mammoth for DOCX files. TXT files are read in the browser.
+- **AI and voice:** Sarvam Chat Completions for analysis and interview feedback, Saaras v4 for speech-to-text, and Bulbul v3 for text-to-speech.
+- **Jobs:** public listings from Arbeitnow, Remotive, and Jobicy, plus search links to other job boards.
+- **Visuals:** SVG and CSS animations, with anime.js for selected motion effects.
+- **Account backend:** Netlify Functions and Netlify Blobs. Passwords are hashed with PBKDF2-SHA256.
+- **Testing:** Node.js scripts using `puppeteer-core` and Chromium.
+- **Local development:** Python's built-in HTTP server. Browser libraries are loaded from jsDelivr.
 ## Run locally
 
 You need Python 3. From this folder, start a local web server:
