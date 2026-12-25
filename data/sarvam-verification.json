@@ -1,46 +1,53 @@
 {
-  "at": "2026-12-25T21:07:38.338Z",
+  "at": "2026-12-25T21:24:56.595Z",
   "results": {
     "chat": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:05.989Z",
+      "detail": "JSON question and conversations reply"
     },
     "factory": {
       "ok": true,
       "ran": true,
-      "at": "2026-12-25T21:07:37.840Z",
+      "at": "2026-12-25T21:24:06.048Z",
       "detail": "14 models listed"
     },
     "prism": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:06.147Z",
+      "detail": "Probability returned"
     },
     "saaras": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:06.149Z",
+      "detail": "Transcript matched the spoken sentence"
     },
     "bulbul": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:06.151Z",
+      "detail": "188204 bytes of audio"
     },
     "dictate": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:06.151Z",
+      "detail": "Clean text matched the spoken sentence"
     },
     "translate": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:06.151Z",
+      "detail": "English to Hindi (Mayura) and to Assamese (Sarvam Translate)"
     },
     "docai": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:06.152Z",
+      "detail": "Read the course name from a PDF"
     },
     "agents": {
       "ok": false,
@@ -48,9 +55,10 @@
       "detail": "Not run: needs a browser, a microphone and your own agent"
     },
     "studio": {
-      "ok": false,
-      "ran": false,
-      "detail": "Not run: no SARVAM_API_KEY"
+      "ok": true,
+      "ran": true,
+      "at": "2026-12-25T21:24:06.155Z",
+      "detail": "Hindi dub exported"
     }
   }
 }
