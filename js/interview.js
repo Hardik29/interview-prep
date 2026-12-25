@@ -682,7 +682,7 @@ function renderPractice() {
   sess.hidden = false;
   sess.innerHTML = s.phase === 'done' ? doneHtml(s) : sessionHtml(s);
   playExplainer();
-  if ($('.motion', sess)) Motion.show(Motion.i, false);
+  if ($('.motion', sess)) { Motion.show(Motion.i, false); Bridge.mount(s.motion); }
   const plan = langPlan(s.mode || state.mode, state.langs);
   if (plan.translate && s.phase === 'ask' && state.apiKey) translateBlock('q');
 }

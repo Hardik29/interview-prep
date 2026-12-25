@@ -175,7 +175,9 @@ const TESTS = {
     const { page, click, answer, until, shot } = await newPage(b);
     await page.evaluate(() => { state.practiceDraft = { role: 'Teacher', round: 'Mixed', count: 3 }; showTab('practice'); startPractice(); });
     await until(() => state.practice); await answer();
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /three@/.test(r.name))), false);   // loaded only when needed
     await click('[data-act="motion"]'); await page.waitForSelector('.motion');
+    await page.waitForSelector('.bridgebox:not([hidden]) canvas');
     await until(() => Motion.playing);
     assert.equal(await page.evaluate(() => state.practice.motion.steps.length), 3);            // the invented quote is dropped
     assert.deepEqual(await page.$$eval('.msaid mark', (l) => l.map((e) => e.textContent)), ['I led the project', 'cut the reporting time']);
@@ -184,6 +186,11 @@ const TESTS = {
     await click('[data-act="motion-next"]'); await click('[data-act="motion-next"]');
     await page.waitForSelector('.motion.ended'); await new Promise((r) => setTimeout(r, 1800)); await shot('motion-end');
     assert.equal(await page.evaluate(() => window.XSS), undefined);
+    assert.ok(await page.evaluate(() => Bridge.now.ball > Bridge.layout.right));                 // the bridge is whole and the ball is across
+    const cut = await page.evaluate(() => bridgeLayout([{ kind: 'keep' }, { kind: 'filler' }, { kind: 'missing' }]));
+    assert.deepEqual(cut.items.map((x) => x.crate), [false, true, false]); assert.equal(cut.items[1].x, 0);
+    await page.setViewport({ width: 360, height: 800 }); await new Promise((r) => setTimeout(r, 300)); await shot('motion-phone');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await click('[data-act="next-q"]'); await until(() => state.practice.phase === 'ask' && !document.querySelector('.motion'));
   },
   async 'accounts keep separate data, and signing out closes the app'(b) {

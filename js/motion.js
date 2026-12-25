@@ -87,6 +87,8 @@ function motionHtml(m, answer) {
   const bar = (key) => m.parts.map((p, i) => `<span class="part p${i}" data-key="${key}" style="flex-grow:${key === 'before' ? p.before : p.after}"></span>`).join('');
   return `<div class="card motion">
     <div class="cardhead"><h3>Your answer, repaired</h3><span class="small muted" id="motion-count"></span></div>
+    <figure class="bridgebox" hidden><div id="bridge" aria-hidden="true"></div>
+      <figcaption class="small muted">Your answer as a bridge. A vague part sags, a missing part is a gap, and filler is a crate in the way. The ball is your interviewer’s attention.</figcaption></figure>
     <div class="mstage">
       <div><h4>What you said</h4><p class="msaid">${marked}</p></div>
       <div><h4>What to say instead</h4><ol class="mbetter">${m.steps.map((x, i) => `<li data-b="${i}" class="k-${x.kind}">${x.better ? esc(x.better) : x.kind === 'keep' ? 'Keep it as it is.' : 'Cut it. Pause instead.'}</li>`).join('')}</ol></div>
@@ -124,7 +126,9 @@ const Motion = {
     const step = m.steps[now];
     $('#motion-count').textContent = 'Step ' + (now + 1) + ' of ' + (end + 1);
     $('#motion-cap').innerHTML = step ? `<b>${MOTION_KINDS[step.kind]}.</b> ${esc(step.why)}` : 'Now read the full answer, then make it yours.';
-    if (!animate || this.still()) return;
+    const moving = animate && !this.still();
+    Bridge.show(now, moving);
+    if (!moving) return;
     if (step) this.move(root, now); else this.finale(root, m);
   },
 
