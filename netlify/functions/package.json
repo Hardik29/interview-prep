@@ -1,0 +1,9 @@
+{
+  "name": "interview-prep-functions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Netlify Functions for Interview Prep (account sync)",
+  "dependencies": {
+    "@netlify/blobs": "^8.2.0"
+  }
+}
