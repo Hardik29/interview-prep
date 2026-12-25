@@ -37,6 +37,8 @@ async function accountApi(action, opts = {}) {
     });
   } catch (e) { throw new Error(lost); }
   const data = await res.json().catch(() => null);
+  // a plain file preview (VS Code Live Preview and similar) shows the page but has no api/ functions
+  if (!data && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) throw new Error('This preview shows the page only, so nobody can sign in. Run "npm run dev" and open http://localhost:8080.');
   if (!res.ok || !data) { const err = new Error((data && data.error) || lost); err.status = res.status; throw err; }
   return data;
 }
