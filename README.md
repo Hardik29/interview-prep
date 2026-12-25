@@ -1,79 +1,54 @@
-# Interview Prep — website
+# Interview Prep
 
-Resume → live job openings → targets & gap analysis → voice mock interview, powered by the Sarvam API.
+A browser based interview preparation app. It helps you review your resume, find relevant jobs, plan target roles, and practise interviews.
 
-A plain static website (no build step, no framework). Everything runs in the browser; data lives in a local
-document database. (An app/PWA layer — manifest + service worker — is kept in the folder but switched off.)
+## Run locally
 
-## What it does (6 tabs)
-
-1. **Home** — a checklist (API key → resume → analyse → jobs → targets → mock interview), stats and recent practice.
-2. **Resume** — paste text or upload PDF / DOCX / TXT. "Analyse resume" asks Sarvam `sarvam-105b` for target roles,
-   skills, strengths, gaps and search keywords.
-3. **Jobs** — pulls three free, keyless job feeds (Arbeitnow, Remotive, Jobicy) and ranks them against your resume;
-   target companies are pinned on top with a "Target" badge, filter chips (All / ★ Targets / each company), and
-   official search links (LinkedIn Jobs, Naukri, Indeed India, Google Jobs).
-4. **Targets** — role, target companies, package range (₹ LPA), location, experience level. **Gap analysis** compares
-   the resume with that target: 0–100 strength score with the criteria it was scored on, per-skill status
-   (strong / partial / missing, with resume evidence and how to close it), next steps and market trends.
-5. **Practice** — Sarvam writes interview questions from the resume + job, speaks them (`bulbul:v3`), records and
-   transcribes your spoken answer (`saaras:v4`), then scores the answer /10 with what worked, what to improve, a
-   model answer and a follow-up. Weak answers (< 7/10) offer **"Explain this topic — animated"**: a short explainer
-   (topic, 3–4 points, example, what to do next) played as a motion graphic. Sessions are saved.
-6. **Settings** — Sarvam API key, interview language (11 Indian languages + English), interviewer voice, auto-read,
-   Account & sync (sign in, upload/download your data), Database (export/import JSON), delete all data.
-
-## Files
-
-```
-index.html              the site (6 tabs)
-prep.html               redirect to index.html (old links)
-styles.css              styles (mobile-first, desktop layout ≥ 820px)
-app.js                  all logic: Sarvam calls, resume parsing, job feeds, targets, gap analysis, practice, account
-db.js                   document database (PouchDB) — documents, export/import
-icons/                  app icons (192, 512, maskable 512)
-img/                    illustrations
-sw.js, manifest.webmanifest   kept for a later PWA layer — NOT loaded (no service worker is registered)
-netlify/functions/account.js  (source in the deploy bundle) sign-in + sync function → Netlify Blobs
-```
-
-## Account & sync
-
-Settings → **Account & sync**: create an account with email + password, then **Upload my data** / **Download my data**
-(the documents are stored per account in Netlify Blobs via the `account` function at `/.netlify/functions/account`).
-Passwords are stored only as PBKDF2-SHA256 hashes; the Sarvam API key is never uploaded. Sync is manual (push/pull).
-
-## Run it locally
+You need Python 3. From this folder, start a local web server:
 
 ```bash
-cd interview-prep
-python3 -m http.server 8080
-# open http://localhost:8080
+python -m http.server 8080
 ```
 
-(A local server is needed for the microphone. The account function does not exist locally — sign-in only works on the
-deployed site.)
+Then open <http://localhost:8080>. The local server is needed for microphone access. The account and sync feature needs a Netlify deployment.
+
+## Set up the app
+
+1. Get an API key from [Sarvam](https://dashboard.sarvam.ai/).
+2. Open **Settings** in the app and enter the key.
+3. Add or upload your resume, then explore jobs, set a target role, or start a practice session.
+
+The key is saved in this browser and sent to Sarvam for API requests. It is not included in account data uploads.
+
+## Features
+
+- **Resume analysis:** paste text or upload a PDF, DOCX, or TXT file to identify roles, skills, strengths, and gaps.
+- **Job search:** view and rank listings from Arbeitnow, Remotive, and Jobicy, with links to other job boards.
+- **Targets and gap analysis:** compare your resume with a role and see skill gaps and suggested next steps.
+- **Interview practice:** generate questions, answer by voice, and get feedback with a sample answer and follow-up question.
+- **Animated explainers:** review a short visual explanation after a low-scoring practice answer.
+- **Settings and data:** choose language and voice, export or import your data, and optionally use account sync.
+
+## Account sync
+
+The account feature is a Netlify Function backed by Netlify Blobs. Deploy the site to Netlify to enable sign-in and manual upload or download of account data. Passwords are stored as PBKDF2-SHA256 hashes. Sync does not upload your Sarvam API key.
+
+## Project folders
+
+- `index.html`, `styles.css`, `app.js`, `db.js` — the website and browser-side data handling.
+- `netlify/functions/` — account and sync function.
+- `docs/` — research, planning, and feature/design specifications.
+- `tests/` — regression, end-to-end, and visual capture scripts.
+- `icons/`, `img/` — app icons and illustrations.
+
+There is no build step or framework. `prep.html` redirects older links to the main page. The manifest and service worker files are present for a future PWA layer and are not currently loaded.
 
 ## Deploy
 
-Any static host over HTTPS. This site is deployed on Netlify:
-https://interview-prep-bx37.netlify.app — the `account` function is uploaded with the deploy.
+The site can run on a static HTTPS host. Use Netlify to enable the account function. The existing deployment is <https://interview-prep-bx37.netlify.app>.
 
-## Your Sarvam API key
+## Notes
 
-- Create one at dashboard.sarvam.ai → API keys.
-- Paste it into Settings → **Test key**. It is stored only in this browser (localStorage) and sent only to `api.sarvam.ai`.
-- Calls: `POST /v2/chat/completions` (model `sarvam-105b`, `reasoning_effort: "none"`), `POST /text-to-speech`
-  (`bulbul:v3`), `POST /speech-to-text` (`saaras:v4`), header `api-subscription-key`.
-
-## Limits
-
-- Speech-to-text takes one recording of up to 30 s; the app stops the mic at 28 s — record again to append.
-- The job feeds are global/remote boards; India-specific openings come via the LinkedIn / Naukri / Indeed / Google Jobs links.
-- Feed terms: link back / credit the source (shown on every card); do not republish the listings.
-- The gap analysis / ATS-style scores are estimates, not a real ATS.
-
-## Build
-
-`v3.9 · 2026-12-25` — shown in the footer. When editing, bump the `?v=` query strings in index.html and the `BUILD`
-constant in app.js.
+- Speech recording is limited to about 28 seconds per take; record another take to continue an answer.
+- Job listings come from external boards and may not be India specific. Use the links in the app for India-focused searches.
+- Resume and gap scores are estimates, not official ATS results.
