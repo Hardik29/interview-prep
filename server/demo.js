@@ -2,7 +2,7 @@
    Its password is public on purpose. Its Sarvam key is not: the key stays on the server,
    and api/sarvam.js makes the calls, up to a daily limit.
 
-   DEMO_SARVAM_KEY  the key to use (otherwise the encrypted one saved in the account storage)
+   SARVAM_API_KEY   the key to use (otherwise the encrypted one saved in the account storage)
    DEMO_DAILY       Sarvam calls a day for all visitors together (800 by default)
    DEMO_LOGIN=off   turns the account off */
 const { getStore } = require('./store.js');
@@ -13,7 +13,7 @@ const demoOn = () => process.env.DEMO_LOGIN !== 'off';
 const isDemo = (email) => email === DEMO.email;
 
 async function demoKey() {
-  if (process.env.DEMO_SARVAM_KEY) return process.env.DEMO_SARVAM_KEY;
+  if (process.env.SARVAM_API_KEY) return process.env.SARVAM_API_KEY;
   const saved = await getStore().get('key:' + DEMO.email);
   return saved ? decrypt(saved.enc, DEMO.email) : '';
 }

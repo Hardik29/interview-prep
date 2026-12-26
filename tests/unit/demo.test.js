@@ -9,7 +9,7 @@ const sarvam = require('../../api/sarvam.js').handle;
 let store, calls;
 test.beforeEach((t) => {
   store = localStore(); useStore(store); calls = [];
-  ['DEMO_SARVAM_KEY', 'DEMO_DAILY', 'DEMO_LOGIN'].forEach((k) => { delete process.env[k]; });
+  ['SARVAM_API_KEY', 'DEMO_DAILY', 'DEMO_LOGIN'].forEach((k) => { delete process.env[k]; });
   t.mock.method(global, 'fetch', async (url, init) => { calls.push({ url: String(url), init }); return new Response('{"ok":true}'); });
 });
 const acct = async (action, body, token) => { const r = await account({ method: body ? 'POST' : 'GET', headers: token ? { authorization: 'Bearer ' + token } : {}, query: { action }, body: body ? Buffer.from(JSON.stringify(body)) : null }); return { status: r.statusCode, raw: r.body, ...JSON.parse(r.body) }; };
@@ -46,7 +46,7 @@ test('calls use the server key, only on the listed paths, and long replies are c
 test('the daily limit and a missing key stop calls with a clear message', async () => {
   const { token } = await acct('login', DEMO);
   assert.match((await api(token, '/translate')).body, /no Sarvam key yet/);
-  Object.assign(process.env, { DEMO_SARVAM_KEY: 'sk_env', DEMO_DAILY: '2' });
+  Object.assign(process.env, { SARVAM_API_KEY: 'sk_env', DEMO_DAILY: '2' });
   const codes = []; for (let i = 0; i < 3; i++) codes.push((await api(token, '/translate')).statusCode);
   assert.deepEqual(codes, [200, 200, 423]); assert.equal(calls.length, 2);
 });

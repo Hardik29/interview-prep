@@ -7,7 +7,6 @@ const { serve } = require('../scripts/dev-server.js');
 const PEOPLE = require('./fixtures/profiles.js');
 
 if (!process.env.SARVAM_API_KEY) { console.error('Set SARVAM_API_KEY first.'); process.exit(1); }
-process.env.DEMO_SARVAM_KEY = process.env.SARVAM_API_KEY;
 
 async function check(browser, base, p) {
   const problems = [], page = await (await browser.createBrowserContext()).newPage();

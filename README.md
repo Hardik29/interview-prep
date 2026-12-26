@@ -84,7 +84,7 @@ The sign-in form offers a test account (`demo@example.com`), so that anyone can 
 
 | Variable | Meaning |
 |---|---|
-| `DEMO_SARVAM_KEY` | The Sarvam key for the test account. Without it, the encrypted key stored for that account is used. |
+| `SARVAM_API_KEY` | The Sarvam key for the test account. Without it, the encrypted key stored for that account is used. |
 | `DEMO_DAILY` | Sarvam calls a day for all visitors together. 800 by default. |
 | `DEMO_LOGIN=off` | Turns the test account off. |
 
@@ -110,7 +110,7 @@ Anyone can spend this key's credits up to the daily limit. Use a separate key wi
 3. Optional: for openings in India, get a free key at [developer.adzuna.com](https://developer.adzuna.com/) and set `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`.
 4. Redeploy, so that the functions see the new variables.
 
-Each user enters their own Sarvam key in Settings. The only key that belongs on Vercel is `DEMO_SARVAM_KEY`, for the shared test account.
+Each user enters their own Sarvam key in Settings. The only key that belongs on Vercel is `SARVAM_API_KEY`, for the shared test account.
 
 ## Limits
 
