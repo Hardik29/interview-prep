@@ -17,7 +17,6 @@
   --warn: #7a4f00;
   --sun: var(--accent);
   --radius: 0px;
-  --burst: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 50L96.0 50.0M50 50L92.5 67.6M50 50L82.5 82.5M50 50L67.6 92.5M50 50L50.0 96.0M50 50L32.4 92.5M50 50L17.5 82.5M50 50L7.5 67.6M50 50L4.0 50.0M50 50L7.5 32.4M50 50L17.5 17.5M50 50L32.4 7.5M50 50L50.0 4.0M50 50L67.6 7.5M50 50L82.5 17.5M50 50L92.5 32.4' stroke='%23000' stroke-width='7' stroke-linecap='butt'/%3E%3C/svg%3E");   /* the small sixteen-ray mark */
   --nav-h: 62px;
   --side: 236px;
 }
@@ -438,11 +437,9 @@ code { font-size: .92em; overflow-wrap: anywhere; }
 
 /* ---- identity: warm paper, thin ink outlines, square corners, vermilion marks ---- */
 h1, h2, h3, h4, .brand-name, .score, .ring text, .stat b { font-weight: 700; letter-spacing: -.01em; }
-.burst { display: inline-block; width: .72em; height: .72em; background: var(--accent); -webkit-mask: var(--burst) center / contain no-repeat; mask: var(--burst) center / contain no-repeat; }
 .card, .jrow { border: 1px solid var(--ink); }
 .pagehead { margin-bottom: 24px; }
 .pagehead h1 { text-transform: uppercase; }
-.pagehead h1::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .3em; vertical-align: -.02em; background: var(--accent); -webkit-mask: var(--burst) center / contain no-repeat; mask: var(--burst) center / contain no-repeat; }
 .btn, button.primary { transition: background .12s, color .12s; }
 .btn, .chipbtn, .filebtn, input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select { border-radius: 0; }
 .btn { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
@@ -480,7 +477,6 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, s
 /* set-up steps: outlined rows with a numbered red square */
 #home-start { margin: 34px 0; }
 #home-start h2 { text-align: center; font-size: 1.6rem; }
-#home-start h2::before { content: ""; display: block; width: 26px; height: 26px; margin: 0 auto 8px; background: var(--accent); -webkit-mask: var(--burst) center / contain no-repeat; mask: var(--burst) center / contain no-repeat; }
 .checklist { display: grid; gap: 12px; margin: 20px 0 0; }
 .checklist li { background: none; border: 1px solid var(--ink); border-radius: 0; padding: 14px 18px; margin: 0; }
 .checklist .tick, .inside .num { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: 1.05rem; }
@@ -492,12 +488,11 @@ body { overflow-x: clip; }
 .hero h1 { text-transform: uppercase; }
 .hero h1 s { text-decoration-thickness: .1em; text-decoration-color: var(--accent); }
 .dots { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-weight: 600; text-transform: uppercase; }
-.dots .burst { width: 11px; height: 11px; }
 .stripbox { width: 100vw; margin: 6px calc(50% - 50vw) 26px; padding: 28px 0; overflow: hidden; }
 .strip { background: var(--ink); color: #fff; transform: rotate(-2deg) scaleX(1.03); overflow: hidden; }
 .strip div { display: flex; width: max-content; animation: strip 45s linear infinite; }
 .strip span { display: inline-flex; align-items: center; gap: 34px; padding: 15px 0 15px 34px; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
-.strip span::after { content: ""; width: 15px; height: 15px; background: #ef5a45; -webkit-mask: var(--burst) center / contain no-repeat; mask: var(--burst) center / contain no-repeat; }
+.strip span::after { content: "/"; color: #ef5a45; }
 .strip:hover div { animation-play-state: paused; }
 @keyframes strip { to { transform: translateX(-50%); } }
 .gatecols { display: grid; gap: 28px; align-items: start; }
