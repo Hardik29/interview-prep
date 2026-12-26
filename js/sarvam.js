@@ -46,6 +46,7 @@ const Sarvam = (() => {
     guard: (text) => text,           // removes personal details from every string before it is sent (js/guard.js)
     proxy: '/api/sarvam',
     proxyHeaders: () => ({}),        // the site's own sign-in, for the server function only
+    viaServer: () => false,          // true for the shared test account: the server holds its key and makes the calls
     fetch: (...a) => fetch(...a),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
@@ -59,6 +60,7 @@ const Sarvam = (() => {
   }
 
   function friendlyApiError(status, detail) {
+    if (status === 423) return String(detail);       // the site's own rule for the shared test account
     const base = 'Sarvam API error ' + status + (detail ? ': ' + String(detail).slice(0, 300) : '');
     if (status === 401 || status === 403) return base + ' — check that your Sarvam API key is correct (Settings → Test key).';
     if (status === 402) return base + ' — your Sarvam account has no credits left.';
@@ -96,7 +98,7 @@ const Sarvam = (() => {
     const key = cfg.getKey();
     if (!opts.noKey && !key) throw new ApiError('Add your Sarvam API key in Settings first.', 0);
     const headers = Object.assign({}, opts.headers);
-    if (!opts.noKey) headers['api-subscription-key'] = key;
+    if (!opts.noKey && !cfg.viaServer()) headers['api-subscription-key'] = key;
     let body = opts.body;
     if (opts.json) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(guarded(opts.json, product)); }
     else if (body instanceof FormData) Array.from(body.entries()).forEach(([k, v]) => { if (typeof v === 'string') body.set(k, cfg.guard(v, product)); });
@@ -122,7 +124,10 @@ const Sarvam = (() => {
       throw err;
     }
   }
-  const api = (product, path, opts) => request(product, BASE + path, opts);
+  function api(product, path, opts = {}) {
+    if (opts.noKey || !cfg.viaServer()) return request(product, BASE + path, opts);
+    return request(product, cfg.proxy + '?' + new URLSearchParams({ op: 'api', path }), Object.assign({}, opts, { headers: Object.assign({}, opts.headers, cfg.proxyHeaders()) }));
+  }
 
   /* ---------------- chat: Sarvam 105B ---------------- */
   async function chat(messages, opts = {}) {
@@ -264,7 +269,8 @@ const Sarvam = (() => {
       speaker: speakerFor(lang, opts.voice),
       pace: Math.max(0.5, Math.min(2, Number(opts.pace) || 1)),
     };
-    if (opts.codec) body.output_audio_codec = opts.codec;
+    const codec = opts.codec || (cfg.viaServer() ? 'mp3' : '');     // WAV would pass the size limit of the server function
+    if (codec) body.output_audio_codec = codec;
     const key = JSON.stringify(body);
     if (ttsCache.has(key)) return ttsCache.get(key);
     const res = await api('bulbul', '/text-to-speech', { json: body });
@@ -272,7 +278,7 @@ const Sarvam = (() => {
     const b64 = data && data.audios && data.audios[0];
     if (!b64) throw new ApiError('Sarvam returned no audio for this text.', 0);
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const blob = new Blob([bytes], { type: opts.codec === 'mp3' ? 'audio/mpeg' : 'audio/wav' });
+    const blob = new Blob([bytes], { type: codec === 'mp3' ? 'audio/mpeg' : 'audio/wav' });
     if (ttsCache.size >= 30) ttsCache.delete(ttsCache.keys().next().value);
     ttsCache.set(key, blob);
     cfg.onResult('bulbul', true, MODELS.tts);

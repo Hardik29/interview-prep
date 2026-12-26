@@ -4,6 +4,7 @@ const { promisify } = require('node:util');
 const { getStore } = require('../server/store.js');
 const { json, serve, sessionFor } = require('../server/http.js');
 const { encrypt, decrypt } = require('../server/secret.js');
+const { DEMO, demoOn, isDemo } = require('../server/demo.js');
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const SESSION_SECONDS = 30 * 24 * 3600;
@@ -25,6 +26,14 @@ async function handle({ method, headers, query, body }) {
     const password = String(data.password || '');
     if (!EMAIL_RE.test(email) || email.length > 200) return json(400, { error: 'Enter a valid email address.' });
     if (password.length > 200) return json(400, { error: 'Use a shorter password.' });
+    if (isDemo(email)) {
+      if (action === 'signup') return json(409, { error: 'This is the shared test account. Sign in with it, or use your own email.' });
+      if (!demoOn()) return json(401, { error: 'The test account is switched off. Create your own account.' });
+      if (password !== DEMO.password) return json(401, { error: 'Wrong email or password.' });   // public password: no lockout, or one visitor could block all
+      const token = randomBytes(24).toString('hex');
+      await store.set('session:' + token, { email }, 24 * 3600);
+      return json(200, { token, email, demo: true });
+    }
     const existing = await store.get('user:' + email);
 
     if (action === 'signup') {
@@ -54,6 +63,10 @@ async function handle({ method, headers, query, body }) {
 
   if (action === 'me') return json(200, { email: session.email });
   if (action === 'logout' && post) { await store.del('session:' + session.token); return json(200, { ok: true }); }
+  if (isDemo(session.email)) {                 // many people share it: nothing is saved for it, and its key is never sent out
+    if (action === 'key' && !post) return json(200, { apiKey: '', demo: true });
+    return json(403, { error: 'The test account cannot save anything on the server. Create your own account for that.' });
+  }
   if (action === 'key') {
     const at = 'key:' + session.email;
     if (!post) { const saved = await store.get(at); return json(200, { apiKey: saved ? decrypt(saved.enc, session.email) : '' }); }

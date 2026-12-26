@@ -1,16 +1,21 @@
 /* Forwards the two Sarvam APIs that a browser cannot call directly (no CORS headers):
    Document AI and the Content Studio Dubbing API.
 
-   - The caller sends their own Sarvam key. No key is stored, logged or read from the environment.
+   - The caller sends their own Sarvam key. No key is stored or logged.
+   - The shared test account is the exception: the server adds its key (server/demo.js), so for that
+     account every Sarvam call comes through here ("op=api"), and each one counts towards a daily limit.
    - The caller must be signed in to the site.
    - Only the operations below are reachable. The caller never supplies a URL. */
 const { json, serve, sessionFor } = require('../server/http.js');
+const { isDemo, demoOn, demoKey, demoAllows } = require('../server/demo.js');
 
 const API = 'https://api.sarvam.ai';
 const DUB = API + '/dubbing';
 const MAX_BYTES = 4.6 * 1024 * 1024;
 const ID_RE = /^[A-Za-z0-9_-]{4,100}$/;
 const DUB_LANGS = new Set(['en-IN', 'hi-IN', 'bn-IN', 'gu-IN', 'kn-IN', 'ml-IN', 'mr-IN', 'or-IN', 'pa-IN', 'ta-IN', 'te-IN', 'as-IN']);
+
+const DEMO_PATHS = new Set(['/v2/chat/completions', '/v2/systemone', '/speech-to-text', '/text-to-speech', '/translate', '/v2/dictate']);
 
 const fail = (code, message) => json(code, { error: { message } });
 
@@ -29,16 +34,33 @@ async function handle({ method, headers: h, query: q, body }) {
     try { host = new URL(h.origin).host; } catch (e) { /* bad origin */ }
     if (host !== h.host) return fail(403, 'Cross-site calls are not allowed.');
   }
-  if (!(await sessionFor(h))) return fail(401, 'Sign in to use this feature.');
-  const key = h['api-subscription-key'];
+  const session = await sessionFor(h);
+  if (!session) return fail(401, 'Sign in to use this feature.');
+  const demo = isDemo(session.email);
+  if (demo && (!demoOn() || String(q.op).startsWith('dub-'))) return fail(423, demoOn() ? 'Dubbing is not part of the test account. Create your own account and add your Sarvam key to use it.' : 'The test account is switched off. Create your own account.');
+  if (body && body.length > MAX_BYTES) return fail(413, 'Use a file under 4 MB.');
+  const key = demo ? await demoKey() : h['api-subscription-key'];
+  if (demo && !key) return fail(423, 'The test account has no Sarvam key yet. Create your own account and add your key.');
   if (!key) return fail(401, 'Add your Sarvam API key in Settings first.');
   const auth = { 'api-subscription-key': key };
   const call = (url, opts = {}) => fetch(url, Object.assign({ signal: AbortSignal.timeout(24000) }, opts, { headers: Object.assign({}, auth, opts.headers) }));
 
-  if (body && body.length > MAX_BYTES) return fail(413, 'Use a file under 4 MB.');
+  if (demo && ['api', 'extract'].includes(q.op) && !(await demoAllows())) return fail(423, 'The test account has used up its Sarvam calls for today. Try again tomorrow, or create your own account and add your key.');
 
   try {
     switch (q.op) {
+      case 'api': {
+        if (!demo || !post || !body || !DEMO_PATHS.has(q.path)) return fail(400, 'Unknown operation.');
+        const type = h['content-type'] || '';
+        let send = body;
+        if (q.path === '/v2/chat/completions') {
+          let ask;
+          try { ask = JSON.parse(body.toString('utf8')); } catch (e) { return fail(400, 'Bad request.'); }
+          if (!ask || typeof ask !== 'object' || body.length > 200000) return fail(400, 'The request is too large.');
+          send = JSON.stringify(Object.assign(ask, { max_tokens: Math.min(Number(ask.max_tokens) || 1000, 8000), stream: false, n: undefined }));
+        }
+        return pass(await call(API + q.path, { method: 'POST', body: send, headers: { 'Content-Type': type }, signal: AbortSignal.timeout(55000) }));
+      }
       case 'extract': {
         const type = h['content-type'] || '';
         if (!post || !body || !type.startsWith('multipart/form-data')) return fail(400, 'Send the document as a form.');
