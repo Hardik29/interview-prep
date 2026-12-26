@@ -126,9 +126,9 @@ async function removeJourneyData(id) {
   if (ui.journeyId === id) ui.journeyId = null;
 }
 
-function scoreRing(score) {
+function scoreRing(score, name = 'Readiness') {
   const c = 2 * Math.PI * 26, v = score == null ? 0 : score;
-  return `<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${score == null ? 'Not assessed yet' : 'Readiness ' + score + ' out of 100'}"><circle cx="32" cy="32" r="26"></circle><circle class="v" cx="32" cy="32" r="26" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}"></circle><text x="32" y="38" text-anchor="middle">${score == null ? '–' : score}</text></svg>`;
+  return `<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${score == null ? 'Not assessed yet' : name + ' ' + score + ' out of 100'}"><circle cx="32" cy="32" r="26"></circle><circle class="v" cx="32" cy="32" r="26" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}"></circle><text x="32" y="38" text-anchor="middle">${score == null ? '–' : score}</text></svg>`;
 }
 function journeyRow(j) {
   const r = readyFor(j);
@@ -249,9 +249,9 @@ function renderSkills() {
   const el = $('#skills-area');
   if (!el) return;
   const j = pickJourney();
-  if (!j) { el.innerHTML = `<div class="cols"><div>${mySkillsHtml()}</div><div>${taskHtml()}<div class="card empty"><h3>See what one company needs</h3><p class="muted">Add a target and build its plan. You then get that job’s own skill list and a readiness score.</p><button class="btn ghost" data-act="go" data-tab="targets">Add a target company</button></div></div></div>`; return; }
+  if (!j) { el.innerHTML = `${taskHtml()}${mySkillsHtml()}<div class="card empty"><h3>See what one company needs</h3><p class="muted">Add a target and build its plan. You then get that job’s own skill list and a readiness score.</p><button class="btn ghost" data-act="go" data-tab="targets">Add a target company</button></div>`; return; }
   const r = readyFor(j);
-  el.innerHTML = `<div class="cols"><div>${mySkillsHtml()}</div><div>${taskHtml()}</div></div>
+  el.innerHTML = `${taskHtml()}${mySkillsHtml()}
     <h2>What one job needs</h2><div class="filterrow"><label for="skills-journey">Interview plan</label><select id="skills-journey">${journeyOptions(j.id)}</select></div>
     <div class="cols"><div class="card"><h3>Skill levels</h3><p class="small muted">Built only from your scored answers, skill checks and assessments for this plan. Last week counts more than last month.</p>${skillRows(r.levels, j)}</div>
     <div><div class="card jhead">${scoreRing(r.score)}<div><h3>Readiness</h3><p class="muted small">${esc(Progress.label(r.score))}</p></div></div>

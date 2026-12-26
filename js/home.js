@@ -206,6 +206,7 @@ function renderAbout() {
       : d === 0 ? 'Interview day. One warm-up answer aloud, then go.'
         : u.role ? 'Practising for ' + u.role + '.' : 'Tell us who is preparing, and for what.';
   const el = $('#home-about');
+  el.classList.toggle('slim', !!u.savedAt && !ui.editAbout);
   if (u.savedAt && !ui.editAbout) {
     const facts = [u.role, u.level, u.city, u.mode !== 'Any' && u.mode, u.industry, u.date && 'Interview on ' + fmtDate(new Date(u.date + 'T00:00').getTime())].filter(Boolean);
     el.innerHTML = `<div class="cardhead"><h3>About you</h3><button class="btn ghost" data-act="edit-about">Edit</button></div>

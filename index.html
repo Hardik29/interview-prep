@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f1efed">
 <link rel="icon" type="image/svg+xml" href="icons/logo.svg">
 <link rel="apple-touch-icon" href="icons/icon-maskable-512.png">
-<link rel="stylesheet" href="styles.css?v=75">
+<link rel="stylesheet" href="styles.css?v=76">
 </head>
 <body class="gated">
 
@@ -93,23 +93,23 @@
 
   <!-- HOME -->
   <section class="panel" id="tab-home" data-panel="home" hidden>
-    <header class="pagehead"><h1 id="home-hello">Hello</h1><p id="home-sub"></p></header>
+    <header class="pagehead"><div><h1 id="home-hello">Hello</h1><p id="home-sub"></p><div class="row"><button class="btn primary" data-act="go" data-tab="practice">Start an interview</button></div></div></header>
     <div class="card" id="home-about"></div>
-    <div class="card" id="home-journeys" hidden></div>
     <div id="home-start"><h2>Six steps to your first interview</h2><ol class="checklist" id="home-checklist"></ol></div>
-    <div class="card" id="home-readiness" aria-live="polite"></div>
-    <div class="card" id="home-stats"></div>
-    <div class="card">
-      <h3>Recent practice</h3>
-      <div id="home-history" class="muted">No sessions yet.</div>
-    </div>
+    <div class="cols"><div>
+      <div class="card" id="home-journeys" hidden></div>
+      <div class="card" id="home-readiness" aria-live="polite"></div>
+    </div><div>
+      <div class="card" id="home-stats"></div>
+      <div class="card"><h3>Recent practice</h3><div id="home-history" class="muted">No sessions yet.</div></div>
+    </div></div>
   </section>
 
   <!-- RESUME -->
 
   <!-- JOBS -->
   <section class="panel" id="tab-jobs" data-panel="jobs" hidden>
-    <header class="pagehead"><h1>Who is hiring</h1><p>Live openings, with the closest match to your resume at the top.</p></header>
+    <header class="pagehead"><div><h1>Who is hiring</h1><p>Live openings, with the closest match to your resume at the top.</p></div></header>
     <div class="card">
       <h2>Live openings for you</h2>
       <p class="muted">We search the job sites below, then Sarvam 105B reads the closest openings against your resume. The match score is an estimate, and listings go stale, so check the employer’s own page before you apply.</p>
@@ -129,7 +129,7 @@
 
   <!-- TARGETS -->
   <section class="panel" id="tab-targets" data-panel="targets" hidden>
-    <header class="pagehead"><h1>Your resume and where it should take you</h1><p>Add your resume and we fill in what it already says. You add the company and the pay. Every company gets its own plan and its own score.</p></header>
+    <header class="pagehead"><div><h1>Your resume and where it should take you</h1><p>Add your resume and we fill in what it already says. You add the company and the pay. Every company gets its own plan and its own score.</p></div></header>
     <div>
     <div class="card">
       <h2>Your resume</h2>
@@ -205,7 +205,7 @@
 
   <!-- PRACTICE -->
   <section class="panel" id="tab-practice" data-panel="practice" hidden>
-    <header class="pagehead"><h1>Take a seat</h1><p>Work through one company’s rounds, warm up with a few quick questions, or have a full spoken conversation.</p></header>
+    <header class="pagehead"><div><h1>Take a seat</h1><p>Work through one company’s rounds, warm up with a few quick questions, or have a full spoken conversation.</p></div></header>
     <div id="live-area" hidden></div>
     <div id="journey-area"></div>
     <div id="practice-setup">
@@ -225,16 +225,7 @@
           <option value="Technical">Technical</option>
           <option value="Mixed">Mixed</option>
         </select>
-        <label for="p-minutes">How long do you have?</label>
-        <select id="p-minutes">
-          <option value="5">5 minutes</option>
-          <option value="10">10 minutes</option>
-          <option value="15" selected>15 minutes</option>
-          <option value="20">20 minutes</option>
-          <option value="30">30 minutes</option>
-          <option value="45">45 minutes</option>
-          <option value="60">60 minutes</option>
-        </select>
+        <fieldset class="pick" id="p-minutes"><legend>How long do you have?</legend><label><input type="radio" name="p-minutes" value="5"><span>5</span></label><label><input type="radio" name="p-minutes" value="10"><span>10</span></label><label><input type="radio" name="p-minutes" value="15"><span>15</span></label><label><input type="radio" name="p-minutes" value="20"><span>20</span></label><label><input type="radio" name="p-minutes" value="30"><span>30</span></label><label><input type="radio" name="p-minutes" value="45"><span>45</span></label><label><input type="radio" name="p-minutes" value="60"><span>60</span></label><span class="muted small">minutes</span></fieldset>
         <p class="muted small">The interviewer decides what to ask. It listens to each answer, then follows up on it or moves to something else.</p>
         <label for="p-mode">Language mode</label>
         <select id="p-mode" data-mode-select></select>
@@ -246,7 +237,7 @@
         <p class="err" id="practice-err" hidden></p>
       </div>
 
-      <details class="card guide">
+      <details class="card guide" open>
         <summary>How to give a good answer</summary>
         <h4>The STAR method</h4>
         <ul>
@@ -274,29 +265,29 @@
   </section>
 
   <section class="panel" id="tab-skills" data-panel="skills" hidden>
-    <header class="pagehead"><h1>What you can do, and how we know</h1><p>Your resume starts the list. What you say and solve here moves it.</p></header>
+    <header class="pagehead"><div><h1>What you can do, and how we know</h1><p>Your resume starts the list. What you say and solve here moves it.</p></div></header>
     <div id="skill-quiz"></div>
     <div id="skills-area"></div>
   </section>
 
   <section class="panel" id="tab-studio" data-panel="studio" hidden>
-    <header class="pagehead"><h1>Learn it, then tell it</h1><p>Short lessons for the topics that trip you up, and a place to keep the stories only you can tell.</p></header>
+    <header class="pagehead"><div><h1>Learn it, then tell it</h1><p>Short lessons for the topics that trip you up, and a place to keep the stories only you can tell.</p></div></header>
     <div id="studio-area"></div>
   </section>
 
   <section class="panel" id="tab-history" data-panel="history" hidden>
-    <header class="pagehead"><h1>Every interview so far</h1><p>What you were asked, what you said and how it landed.</p></header>
+    <header class="pagehead"><div><h1>Every interview so far</h1><p>What you were asked, what you said and how it landed.</p></div></header>
     <div id="history-area"></div>
   </section>
 
   <section class="panel" id="tab-sarvam" data-panel="sarvam" hidden>
-    <header class="pagehead"><h1>Powered by Sarvam AI</h1><p>Ten Sarvam products, what each one does here, and whether we have seen it work with a real request.</p></header>
+    <header class="pagehead"><div><h1>Powered by Sarvam AI</h1><p>Ten Sarvam products, what each one does here, and whether we have seen it work with a real request.</p></div></header>
     <div id="sarvam-area"></div>
   </section>
 
   <!-- SETTINGS -->
   <section class="panel" id="tab-settings" data-panel="settings" hidden>
-    <header class="pagehead"><h1>Settings</h1><p>Your key, your languages, your interviewer’s voice.</p></header>
+    <header class="pagehead"><div><h1>Settings</h1><p>Your key, your languages, your interviewer’s voice.</p></div></header>
     <div class="card">
       <h2>Sarvam API key</h2>
       <p id="key-demo" hidden>The test account uses a Sarvam key that stays on our server. All visitors share it, so it has a daily limit. Your text, answers and recordings pass through our server on the way to Sarvam. We do not store them there. To use your own key, sign out and create an account.</p>
@@ -364,19 +355,20 @@
 
 <noscript><p class="card">This site needs JavaScript enabled.</p></noscript>
 
-<script src="db.js?v=75"></script>
-<script src="js/sarvam.js?v=75"></script>
-<script src="js/guard.js?v=75"></script>
-<script src="js/integrations.js?v=75"></script>
-<script src="js/career.js?v=75"></script>
-<script src="js/roles.js?v=75"></script>
-<script src="js/companies.js?v=75"></script>
-<script src="js/progress.js?v=75"></script>
-<script src="js/interview.js?v=75"></script>
-<script src="js/voice.js?v=75"></script>
-<script src="js/platform.js?v=75"></script>
-<script src="js/growth.js?v=75"></script>
-<script src="js/home.js?v=75"></script>
-<script src="app.js?v=75"></script>
+<script src="db.js?v=76"></script>
+<script src="js/sarvam.js?v=76"></script>
+<script src="js/guard.js?v=76"></script>
+<script src="js/integrations.js?v=76"></script>
+<script src="js/career.js?v=76"></script>
+<script src="js/roles.js?v=76"></script>
+<script src="js/companies.js?v=76"></script>
+<script src="js/progress.js?v=76"></script>
+<script src="js/interview.js?v=76"></script>
+<script src="js/voice.js?v=76"></script>
+<script src="js/platform.js?v=76"></script>
+<script src="js/growth.js?v=76"></script>
+<script src="js/art.js?v=76"></script>
+<script src="js/home.js?v=76"></script>
+<script src="app.js?v=76"></script>
 </body>
 </html>

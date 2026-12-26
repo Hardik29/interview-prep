@@ -131,15 +131,14 @@ function renderVersions() {
 function mySkillsHtml() {
   const rows = ownSkills();
   if (!rows.length) return `<div class="card empty"><h3>Your skills start with your resume</h3><p class="muted">Upload it and we list the skills it shows, with a first level for each. Every interview answer then moves those levels.</p><button class="btn primary" data-act="go" data-tab="targets">Add my resume</button></div>`;
-  const row = (l) => `<li>
+  const row = (l) => `<li data-cat="${esc(l.category)}"><span class="cat">${esc(l.category)}</span>
     <div class="skilltop"><strong>${esc(l.name)}</strong><span>${l.level == null ? '<span class="muted small">Not rated yet</span>' : `<b>${l.level}</b>`}${l.trend ? `<span class="trend ${l.trend > 0 ? 'up' : 'down'}">${l.trend > 0 ? '▲ up ' : '▼ down '}${Math.abs(l.trend)}</span>` : ''}</span></div>
     <span class="bar" role="meter" aria-label="${esc(l.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${l.level || 0}"><i style="width:${l.level || 0}%"></i></span>
     <p class="small muted">${l.attempts ? `From ${l.attempts} scored ${l.attempts === 1 ? 'answer' : 'answers'}${l.estimate == null ? '' : ' and your resume'}.` : l.estimate == null ? 'Listed on your resume.' : 'Estimate from your resume. No answer has tested it yet.'}${l.evidence ? ' “' + esc(l.evidence) + '”' : ''}${l.related.length ? ' Also helps with ' + esc(l.related.join(', ')) + '.' : ''}</p>
     <div class="row"><button class="btn ghost" data-act="skill-check" data-skill="${esc(l.name)}">Skill check</button><button class="btn ghost" data-act="learn-skill" data-skill="${esc(l.name)}">Learn</button></div></li>`;
-  const cats = Career.CATEGORIES.filter((c) => rows.some((r) => r.category === c));
   return `<div class="card" id="my-skills"><h2>Your skills</h2>
     <p class="small muted">Your resume gives the first estimate. Every interview answer, skill check and assessment updates it, and answers soon count for more than the resume.</p>
-    ${cats.map((c) => { const of = rows.filter((r) => r.category === c); return `<details class="skillcat" open><summary>${esc(c)} (${of.length})</summary><ul class="skillrows">${of.map(row).join('')}</ul></details>`; }).join('')}</div>`;
+    <ul class="skillrows tiles">${rows.map(row).join('')}</ul></div>`;
 }
 
 /* ---------------- practical assessment ---------------- */
@@ -202,7 +201,7 @@ async function gradeAnswer() {
 function taskHtml() {
   const t = state.task, done = docs('assess:').sort(byNew).slice(0, 5), role = (pickJourney() || {}).role || wantedRole();
   const past = done.length ? `<h4>Done so far</h4><ul class="recs">${done.map((d) => `<li><span><strong>${esc(d.title)}</strong><span class="muted small">${esc(d.role)} · ${fmtDate(d.at)}</span></span><b>${d.result.score}/100</b></li>`).join('')}</ul>` : '';
-  if (!t) return `<div class="card" id="task-card"><h2>Do a piece of the job</h2><p class="muted small">A practical task${role ? ' for a ' + esc(role) : ''}, marked on a scale written for that task. You get a new one each time.</p>
+  if (!t) return `<div class="card taskcta" id="task-card"><h2>Do a piece of the job</h2><p class="muted small">A practical task${role ? ' for a ' + esc(role) : ''}, marked on a scale written for that task. You get a new one each time.</p>
     <div class="row"><button class="btn primary" data-act="task-new">Give me a task</button></div>${past}</div>`;
   const r = t.result;
   return `<div class="card" id="task-card"><span class="pill">${esc(t.type)}</span> <span class="pill">About ${t.minutes} minutes</span><h2>${esc(t.title)}</h2><p class="tasktext">${esc(t.task)}</p>
@@ -280,7 +279,7 @@ function fitHtml(j) {
   const f = j.facts || { required: [] }, best = Career.bestResume(versions(), f.required.map((r) => r.skill));
   const chip = { yes: 'chip', partial: 'chip partly', no: 'chip missing' }, word = { yes: '', partial: 'Partly: ', no: 'Not shown: ' };
   const say = [f.yearsMin && f.yearsMin + (f.yearsMax ? ' to ' + f.yearsMax : '+') + ' years', f.seniority, (f.payMin || f.payMax) && '₹' + [f.payMin, f.payMax].filter(Boolean).join('–') + ' LPA', f.mode, f.industry].filter(Boolean);
-  return `<ul class="crit fit">${meter('Match', j.fit, j.fit)}</ul><p class="small">${esc(j.why)}${j.missing ? ` <strong>Not in your resume:</strong> ${esc(j.missing)}.` : ''}</p>
+  return `<p>${esc(j.why)}${j.missing ? ` <strong>Not in your resume:</strong> ${esc(j.missing)}.` : ''}</p>
     ${best && best.found ? `<p class="small"><strong>Best resume for this:</strong> ${esc(best.name)} (shows ${best.found} of ${best.of} requirements)</p>` : ''}
     <details><summary>What it asks for, and why this score</summary>
       ${f.required.length ? `<div class="chips">${f.required.map((r) => `<span class="${chip[r.have]}">${word[r.have]}${esc(r.skill)}</span>`).join('')}</div>` : ''}

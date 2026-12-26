@@ -716,8 +716,8 @@ function renderJobs() {
   list.innerHTML = rows.map(({ j, i }) => `
     <article class="card job">
       <div class="jobtop"><span class="src">${esc(j.source)}</span>${isTargetCompany(j.company) ? '<span class="pill tgt">Target</span>' : ''}<span class="muted small">${j.date ? fmtDate(j.date) : ''}</span></div>
-      <h3>${esc(j.title)}</h3>
-      <p class="muted">${esc(j.company || '')}${j.location ? ' · ' + esc(j.location) : ''}${j.remote ? ' · Remote' : ''}</p>
+      <div class="jobhead"><div><h3>${esc(j.title)}</h3>
+      <p class="muted">${esc(j.company || '')}${j.location ? ' · ' + esc(j.location) : ''}${j.remote ? ' · Remote' : ''}</p></div>${j.fit != null ? scoreRing(j.fit, 'Match') : ''}</div>
       ${fitHtml(j)}
       ${j.desc ? `<p class="excerpt">${esc(j.desc.slice(0, 200))}…</p>` : ''}
       <div class="row">
@@ -1465,7 +1465,7 @@ function onChange(e) {
   else if (t.id === 'sel-voice') { state.voice = t.value; save(); }
   else if (t.id === 'chk-autospeak') { state.autospeak = t.checked; save(); }
   else if (t.id === 'p-round') { state.practiceDraft.round = t.value; save(); }
-  else if (t.id === 'p-minutes') { state.practiceDraft.minutes = Number(t.value) || 15; save(); }
+  else if (t.name === 'p-minutes') { state.practiceDraft.minutes = Number(t.value) || 15; save(); }
   else if (t.id === 't-level') { t.dataset.touched = '1'; }
   else if (t.id === 'resume-file') { handleResumeFile(t.files && t.files[0]); }
   else if (t.id === 'db-import') { handleDbImport(t.files && t.files[0]); }

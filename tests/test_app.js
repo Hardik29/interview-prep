@@ -224,7 +224,7 @@ const stub = `(() => {
   await page.waitForSelector('.job', { timeout: 20000 });
   const jobTitles = await page.$$eval('.job h3', (els) => els.map((e) => e.textContent));
   log('JOB TITLES:', JSON.stringify(jobTitles));
-  const fits = await page.$$eval('.job .fit b', (els) => els.map((e) => Number(e.textContent)));
+  const fits = await page.$$eval('.job .ring text', (els) => els.map((e) => Number(e.textContent)));
   if (fits.length < 2 || fits[0] <= fits[1]) throw new Error('Jobs are not sorted by match: ' + fits);
   log('match scores:', fits.join());
   log('job sites:', await page.$eval('#jobs-sources', (e) => e.textContent));

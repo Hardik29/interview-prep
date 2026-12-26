@@ -659,6 +659,7 @@ function renderPractice() {
   const s = state.practice;
   const journeys = $('#journey-area');
   if (journeys) journeys.hidden = !!s;
+  $('#tab-practice').classList.toggle('in-session', !!s);
 
   if (!s) {
     setup.hidden = !!ui.journeyId;
@@ -671,7 +672,7 @@ function renderPractice() {
     setVal('#p-company', d.company || '');
     setVal('#p-jd', d.jd || '');
     setVal('#p-round', d.round || 'Mixed');
-    setVal('#p-minutes', String(d.minutes || 15));
+    $$('[name="p-minutes"]').forEach((r) => { r.checked = Number(r.value) === (Number(d.minutes) || 15); });
     renderMode();
     return;
   }
@@ -720,7 +721,7 @@ function sessionHtml(s) {
       <button class="btn ghost" data-act="end-session">End interview</button>
     </div>
     <progress class="qprogress" max="100" value="${Math.round(100 * usedShare(s))}" aria-label="Interview time used"></progress>
-    <div class="card qcard">
+    <div class="stage"><div class="who">${ART.interviewer}</div><div class="card qcard">
       <div class="qmeta">
         <span class="pill">Question ${s.idx + 1}</span>
         <span class="pill" id="q-clock">${clockText(s)}</span>
@@ -731,7 +732,7 @@ function sessionHtml(s) {
       ${q.why ? `<p class="why">What they are checking: ${esc(q.why)}</p>` : ''}
       <div class="row"><button class="btn ghost" data-act="speak-q">Play question</button><button class="btn ghost" data-act="stop-audio">Stop audio</button>${plan.translate ? '' : trButton('q')}</div>
       ${trBox('q')}
-    </div>`;
+    </div></div>`;
 
   if (s.phase === 'ask') {
     html += `
@@ -741,7 +742,7 @@ function sessionHtml(s) {
       <p class="small muted" id="stt-quality" aria-live="polite" hidden></p>
       <p class="err" id="stt-retry" hidden></p>
       <div class="row">
-        <button class="btn" data-act="mic" id="btn-mic">Record</button>
+        <button class="btn mic" data-act="mic" id="btn-mic">Record</button>
         <button class="btn ghost" data-act="mic-pause" id="btn-pause" hidden>Pause</button>
         <button class="btn primary" data-act="submit-answer">Submit</button>
       </div>
@@ -783,9 +784,9 @@ function sessionHtml(s) {
 
 function doneHtml(s) {
   return `
-    <div class="card">
+    <div class="card overcard">
       <h2>Interview over. Breathe.</h2>
-      <p><strong style="font-size:2rem">${fmtScore(s.avg)} / 10</strong> <span class="muted">average across ${s.answers.length} answer(s)</span></p>
+      <p><strong class="bignum">${fmtScore(s.avg)} / 10</strong> <span class="muted">average across ${s.answers.length} answer(s)</span></p>
       <p class="muted small">${esc(s.role || '')}${s.company ? ' · ' + esc(s.company) : ''} · ${esc(s.round || '')}</p>
     </div>
     <div class="card" aria-live="polite">${s.report ? reportHtml(s.report)
