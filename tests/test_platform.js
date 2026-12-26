@@ -21,21 +21,24 @@ function stub() {
         { kind: 'case', name: 'Case round', focus: 'Structure', tip: 'State assumptions.', basis: 'jd' },
         { kind: 'behavioural', name: 'Behavioural round', focus: 'Examples', tip: 'Use STAR.', basis: 'estimate' }] };
     }
-    if (m.includes('interview questions for this candidate')) { const n = Number(m.match(/Write (\d+) interview/)[1]); const skill = m.match(/SKILLS FOR THIS ROLE: ([^;\n]+)/)[1]; return { questions: Array.from({ length: n }, () => ({ q: 'Question ' + (++T.n) + '?', type: 'case', why: 'Checks thinking.', skill })) }; }
-    if (m.includes('Score the answer 0-10')) return { score: T.score, verdict: T.score > 7 ? 'strong' : 'weak', dimensions: [{ name: 'Structure', score: T.score }], good: ['Clear'], improve: ['Add a number'], modelAnswer: 'Model.', followUp: 'And then?', skill: m.match(/copied exactly: ([^;\n]+)/)[1].replace(/\. "subskill.*/, ''), subskill: 'basics', english: { corrected: m.includes('coach the English') ? 'I led it.' : '', tips: ['Use past tense'] } };
-    if (m.includes('ANSWER TO REPAIR')) return { steps: [{ quote: 'I led the project', kind: 'keep', why: 'You own it.', better: '' }, { quote: 'CUT the reporting  time', kind: 'vague', why: 'No scale.', better: 'I cut a [your number] hour report.' }, { quote: 'words never said', kind: 'wrong', why: 'Made up.', better: '' }, { quote: '', kind: 'missing', why: 'No result.', better: 'The team saved a day.' }], parts: [{ name: 'Action', before: 90, after: 60 }, { name: 'Result', before: 10, after: 40 }], betterAnswer: 'I led it. <img src=x onerror=window.XSS=1>' };
+    if (m.includes('Write your next question')) return { q: 'Question ' + (++T.n) + '?', type: 'case', why: 'Checks thinking.', skill: m.match(/SKILLS FOR THIS ROLE: ([^;\n]+)/)[1], move: T.move || 'new_topic' };
+    if (m.includes('Set ONE practical task')) return { type: 'writing', title: 'Reply to a parent', task: 'Write the reply. <img src=x onerror=window.XSS=1>', minutes: 20, skill: m.match(/copied exactly from: ([^;\n]+)/)[1], rubric: [{ name: 'Clarity', weight: 60, looksFor: 'Plain words' }, { name: 'Tone', weight: 40, looksFor: 'Respect' }] };
+    if (m.includes('Score every rubric part')) return { scores: [{ name: 'Tone', score: 5, note: 'Polite.' }, { name: 'Clarity', score: 10, note: 'Clear.' }], good: ['Clear'], improve: ['Warmer'], outline: 'Thank them first.', total: 3 };
+    if (m.includes('Rate every opening')) return { jobs: [{ n: 1, required: [{ skill: 'Algebra', have: 'yes' }, { skill: 'Physics', have: 'no' }], career: 90, level: 90, growth: 20, mode: 'on-site', payMinLpa: 12, payMaxLpa: 0, yearsMin: 2, yearsMax: 6, why: 'Taught algebra.', missing: 'Physics' }, { n: 2, required: [{ skill: 'Algebra', have: 'yes' }], career: 20, level: 90, growth: 90, mode: 'remote', payMinLpa: 0, payMaxLpa: 0, yearsMin: 0, yearsMax: 0, why: 'Knows algebra.', missing: '' }] };
+    if (m.includes('Score the answer 0-10')) return { score: T.score, verdict: T.score > 7 ? 'strong' : 'weak', dimensions: [{ name: 'Structure', score: T.score }], good: ['Clear'], improve: ['Add a number'], modelAnswer: 'Model.', skill: m.match(/copied exactly: ([^;\n]+)/)[1].replace(/\. "subskill.*/, ''), subskill: 'basics', english: { corrected: m.includes('coach the English') ? 'I led it.' : '', tips: ['Use past tense'] } };
     if (m.includes('Write the interview report')) return { score: 6, summary: 'A fair interview.', strengths: ['Clear'], risks: ['<img src=x onerror=window.XSS=1>'], nextSteps: ['Practise'], skills: [] };
-    if (m.includes('-week plan')) return { weeks: [{ title: 'Basics', tasks: [{ text: 'Study', skill: '', kind: 'learn' }, { text: 'Practise', skill: '', kind: 'practise' }] }] };
+    if (m.includes('-week plan')) return { weeks: [{ title: 'Basics', tasks: [{ text: 'Study', skill: '', kind: 'case study' }, { text: 'Practise', skill: '', kind: 'made up' }] }] };
     if (m.includes('"keyPoints"')) return { title: 'Market sizing', summary: 'A short lesson.', sections: [{ heading: 'Idea', body: 'Start with the users.' }], keyPoints: ['Round numbers'], check: [{ q: 'Why?', a: 'Because.' }] };
     if (m.includes('Write ONE short practice question')) return { question: 'Define it.', hint: '' };
     if (m.includes('Grade the answer')) return { subskill: 'basics', verdict: 'correct', explanation: 'Right.', missing: '' };
     return 'OK';
   };
   window.fetch = async (input, init = {}) => {
-    const url = String(input.url || input);
-    if (!url.includes('api.sarvam.ai') && !url.includes('/api/sarvam')) return real(input, init);
+    const raw = String(input.url || input), via = raw.includes('op=api') ? new URL(raw, location.href).searchParams.get('path') : '';
+    const url = via || raw;
+    if (!via && !url.includes('api.sarvam.ai') && !url.includes('/api/sarvam')) return real(input, init);
     const body = init.body instanceof FormData ? Object.fromEntries(init.body) : typeof init.body === 'string' ? JSON.parse(init.body) : null;
-    T.calls.push({ url, body });
+    T.calls.push({ url: raw, body });
     if (T.fail) return json({ error: { message: 'simulated' } }, T.fail);
     if (url.endsWith('/chat/completions')) { const c = chat(body); return json({ choices: [{ message: { content: typeof c === 'string' ? c : JSON.stringify(c) }, finish_reason: 'stop' }] }); }
     if (url.endsWith('/systemone')) { const a = {}; Object.entries(body.questions).forEach(([k, q]) => { const f = Object.keys(q.criteria || {})[0]; a[k] = q.type === 'choice' ? { choice: f, probabilities: { [f]: 0.9 } } : q.type === 'score' ? { score: 1 } : { noul: 0.8 }; }); return json({ answers: a }); }
@@ -102,7 +105,7 @@ const TESTS = {
     await page.evaluate(() => { ui.journeyId = journeys().find((j) => j.company === 'McKinsey').id; renderJourneys(); });
     await click('[data-round="r2"]');
     const levels = [];
-    for (let i = 0; i < 5; i++) { await page.evaluate((s) => { T.score = s; }, [9, 9, 3, 6, 8][i]); await answer(); levels.push(await page.evaluate(() => state.practice.difficulty)); if (!i) await shot('feedback'); await next(); }
+    for (let i = 0; i < 5; i++) { await page.evaluate((s, last) => { T.score = s; if (last) state.practice.usedMs = 14.5 * 60000; }, [9, 9, 3, 6, 8][i], i === 4); await answer(); levels.push(await page.evaluate(() => state.practice.difficulty)); if (!i) await shot('feedback'); await next(); }
     assert.deepEqual(levels, [3, 4, 5, 4, 4]);
     await until(() => state.practice.report);
     assert.equal(await page.evaluate(() => window.XSS), undefined);
@@ -122,16 +125,108 @@ const TESTS = {
     await page.reload({ waitUntil: 'networkidle0' });
     await until(() => DB.isReady() && journeys().length === 2);
   },
-  async 'full mock, follow-up and ending early'(b) {
-    const { page, click, plan, answer, next, until } = await newPage(b);
+  async 'the interviewer decides: follow-ups, time and no repeats'(b) {
+    const { page, click, text, plan, answer, next, until, shot } = await newPage(b);
     await plan('Staff Nurse', 'City Hospital', 'Ward nursing with triage.');
     assert.equal(await page.evaluate(() => journeys()[0].rounds[1].basis), 'jd');
+    await page.evaluate(() => { T.move = 'follow_up'; T.calls = []; });
     await click('[data-round="full"]');
-    await answer(); await click('[data-act="follow-up"]');
-    await until(() => state.practice.phase === 'ask' && state.practice.questions[1].type === 'follow-up' && state.practice.total === 7);
-    await answer(); await next(); await answer();
-    await click('[data-act="end-session"]'); await until(() => state.practice.phase === 'done');
-    assert.equal(await page.evaluate(() => DB.all('session:')[0].answers.length), 3);
+    await page.waitForSelector('#q-clock'); assert.match(await text('#q-clock'), /^(30:00|29:5\d) left$/);
+    for (let i = 0; i < 4; i++) { await answer(); await next(); }
+    // the first question opens a topic, then at most two follow-ups in a row
+    assert.deepEqual(await page.evaluate(() => state.practice.questions.map((q) => q.type === 'follow-up')), [false, true, true, false, true]);
+    assert.match(await text('#practice-session'), /Follow-up/); await shot('follow-up');
+    const asked = await page.evaluate(() => T.calls.filter((c) => c.url.endsWith('completions') && /Write your next question/.test(c.body.messages[1].content)).map((c) => c.body));
+    assert.match(asked[0].messages[0].content, /^Imagine you are .*hiring at City Hospital\. You are interviewing a candidate for the role of Staff Nurse/);
+    assert.match(asked[1].messages[1].content, /Candidate: I led the project/); assert.match(asked[1].messages[1].content, /Do NOT repeat or rephrase these: "Question 1\?"/);
+    assert.ok(asked[0].temperature >= 0.7);
+    // the clock stops during feedback, and a reload does not count as answering time
+    await answer(); const used = await page.evaluate(() => usedMs(state.practice)); await new Promise((r) => setTimeout(r, 400));
+    assert.equal(await page.evaluate(() => usedMs(state.practice)), used);
+    await next(); await page.evaluate(() => { state.practice.usedMs = 29.9 * 60000; state.practice.askedAt = Date.now() - 60000; }); await until(() => /Time is up/.test(document.querySelector('#q-clock').textContent));
+    await answer(); assert.match(await text('[data-act="next-q"]'), /See my result/);
+    await click('[data-act="next-q"]'); await until(() => state.practice.phase === 'done');
+    assert.equal(await page.evaluate(() => DB.all('session:')[0].answers.length), 6);
+    // the next interview for this job is told about these questions
+    await page.evaluate(() => { T.calls = []; startRound(journeys()[0].id, 'r1'); }); await until(() => state.practice.phase === 'ask');
+    assert.match(await page.evaluate(() => T.calls[0].body.messages[1].content), /Do NOT repeat.*Question 6\?/);
+    await answer(); await click('[data-act="end-session"]'); await until(() => state.practice.phase === 'done');
+  },
+  async 'the resume fills the skills and the ATS score, and answers update them'(b) {
+    const { page, click, text, answer, until, shot } = await newPage(b);
+    await page.evaluate(() => { T.profile = { headline: 'Teacher', yearsExperience: 3, currentRole: 'Maths Teacher', industry: 'Education', roles: ['Maths Teacher'], keywords: ['Algebra', 'Lesson planning'], strengths: [], gaps: [], queries: [], certifications: ['B.Ed'],
+      skillset: [{ name: 'Algebra', category: 'Domain', level: 60, evidence: 'Taught algebra', related: ['Tutoring'] }, { name: 'Patience', category: 'made up', level: 40, evidence: '', related: [] }] };
+      state.resumeText = 'Asha Verma\nasha@school.in | 98765 43210\n\nExperience\nMaths teacher, City School, 2021 - 2024\nTaught algebra to 120 students in four classes each year\n\nSkills\nAlgebra, Patience'; renderResume(); showTab('targets'); });
+    assert.equal(await page.$eval('#ats-card', (e) => e.hidden), false);            // works before any AI call
+    await click('[data-act="analyse"]'); await until(() => state.profile && document.querySelector('#busy').hidden);
+    assert.match(await text('#ats-card'), /Not found: Lesson planning/); assert.match(await text('#ats-card'), /our estimate/);
+    assert.ok(await page.$eval('#ats-score', (e) => Number(e.textContent) > 30 && Number(e.textContent) < 100)); await shot('ats');
+    await page.$eval('#resume-versions', (e) => { e.open = true; }); await page.type('#rv-name', 'School jobs');
+    await click('[data-act="rv-save"]'); await until(() => DB.all('resume:').length === 1);
+    await openTab(page, 'skills'); assert.match(await text('#my-skills'), /Algebra60/); assert.match(await text('#my-skills'), /Estimate from your resume/); await shot('my-skills');
+    await page.evaluate(() => { T.score = 9; state.practiceDraft = { role: 'Maths Teacher', round: 'Mixed', minutes: 10 }; T.skill = 'Algebra'; startPractice(); }); await until(() => state.practice);
+    await page.evaluate(() => { state.practice.questions[0].skill = 'Algebra'; const old = Sarvam.decide; Sarvam.decide = async () => { throw new Error('off'); }; const chat = Sarvam.chatJson; Sarvam.chatJson = async (...a) => { const r = await chat(...a); if (r.modelAnswer) r.skill = 'Algebra'; return r; }; });
+    await answer();
+    assert.deepEqual(await page.evaluate(() => { const l = ownSkills().find((x) => x.name === 'Algebra'); return [l.estimate, l.proven, l.level]; }), [60, 90, 75]);
+    assert.equal(await page.evaluate(() => document.querySelector('.fbcard, #practice-session').textContent.includes('Algebra')), true);
+    await openTab(page, 'skills');
+    await click('#my-skills [data-act="skill-check"]'); await page.waitForSelector('#skill-quiz #quiz-answer');
+    await page.type('#quiz-answer', 'It is a clear definition.'); const n = await page.evaluate(() => DB.all('evidence:').length);
+    await click('[data-act="quiz-submit"]'); await until((k) => DB.all('evidence:').length === k + 1, n);
+    // the uploaded copy has no contact details in any resume version
+    const up = await page.evaluate(async () => { state.user.name = 'Asha Verma'; await accountUpload(); return JSON.stringify((await accountApi('load')).docs.find((d) => d._id.startsWith('resume:'))); });
+    assert.doesNotMatch(up, /Asha|98765|school\.in/); assert.match(up, /algebra/);
+  },
+  async 'a practical task is marked on its own rubric and counts as evidence'(b) {
+    const { page, click, text, until, shot } = await newPage(b);
+    await page.evaluate(() => { state.user.role = 'Maths Teacher'; showTab('skills'); });
+    await click('[data-act="task-new"]'); await page.waitForSelector('#task-answer');
+    await page.type('#task-answer', 'Dear parent, thank you for writing to us about the homework.');
+    await new Promise((r) => setTimeout(r, 500)); await page.reload({ waitUntil: 'networkidle0' }); await until(() => DB.isReady());
+    await openTab(page, 'skills'); assert.match(await page.$eval('#task-answer', (e) => e.value), /^Dear parent/);   // unfinished work survives a reload
+    await click('[data-act="task-grade"]'); await page.waitForSelector('#task-score');
+    assert.equal(await text('#task-score'), '80');                                  // 10 x 60% + 5 x 40%, not the model's own total
+    assert.deepEqual(await page.evaluate(() => DB.all('evidence:').map((e) => [e.source, e.score])), [['assessment', 80]]);
+    assert.equal(await page.evaluate(() => window.XSS), undefined); await shot('task');
+  },
+  async 'openings are scored in parts, weights re-sort them, and the shortlist keeps a stage'(b) {
+    const { page, click, text, until, shot } = await newPage(b);
+    await page.evaluate(async () => {
+      state.profile = cleanProfile({ yearsExperience: 3, roles: ['Maths Teacher'], skills: ['Algebra'] }); state.user.city = 'Pune'; state.user.currentPackage = '6';
+      await DB.put({ _id: 'resume:1', type: 'resume', id: '1', name: 'Physics CV', text: 'Physics and algebra', at: 1 }); await DB.put({ _id: 'resume:2', type: 'resume', id: '2', name: 'Plain CV', text: 'Algebra', at: 2 });
+      state.jobs = [['a', 'Maths Teacher', 'Pune, India'], ['b', 'Online Tutor', 'India']].map(([id, title, location]) => ({ id, title, location, company: 'Test fixture', source: 'Test', url: 'https://example.com', desc: 'Teach.', score: 1, remote: id === 'b' }));
+      await judgeFit(state.jobs); rescoreJobs(); showTab('jobs'); renderJobs();
+    });
+    assert.deepEqual(await page.$$eval('.job h3', (l) => l.map((e) => e.textContent)), ['Maths Teacher', 'Online Tutor']);
+    assert.match(await text('.job'), /Best resume for this: Physics CV \(shows 2 of 2/); assert.match(await text('.job:nth-of-type(2)'), /Not stated, so not counted: pay/);
+    await page.$$eval('#tab-jobs details', (l) => l.forEach((d) => { d.open = true; })); await shot('jobs');
+    for (const [k, v] of Object.entries({ pay: 0, skills: 0, career: 0, seniority: 0, place: 0, growth: 100 })) await page.$eval('#w-' + k, (e, x) => { e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    assert.deepEqual(await page.$$eval('.job h3', (l) => l.map((e) => e.textContent)), ['Online Tutor', 'Maths Teacher']);
+    await click('[data-act="weights-reset"]'); assert.equal(await page.$eval('#w-pay', (e) => e.value), '25');
+    await click('.job [data-act="job-save"]'); await page.waitForSelector('[data-stage="a"]');
+    await page.select('[data-stage="a"]', 'Applied'); await until(() => DB.get('shortlist:a').stage === 'Applied');
+    assert.deepEqual(await page.evaluate(() => shortlistNeeds()), ['Physics']);
+    await click('#jobs-shortlist [data-act="practice-job"]'); assert.equal(await page.$eval('#p-role', (e) => e.value), 'Maths Teacher');
+  },
+  async 'the test account: filled in, no key in the browser, calls go through the server'(b) {
+    const page = await (await b.createBrowserContext()).newPage();
+    page.on('pageerror', (e) => errors.push(e.message)); page.on('dialog', (d) => d.accept());
+    await page.evaluateOnNewDocument(stub);
+    await page.goto(BASE, { waitUntil: 'networkidle0' }); await page.waitForSelector('#gate:not([hidden])');
+    assert.equal(await page.$eval('#auth-email', (e) => e.value), 'demo@example.com'); await page.screenshot({ path: SHOTS + '/p-demo-gate.png', fullPage: true });
+    await page.$eval('#auth-switch', (e) => e.click()); assert.equal(await page.$eval('#auth-email', (e) => e.value), '');
+    await page.$eval('#auth-switch', (e) => e.click()); await page.$eval('[data-act="fill-demo"]', (e) => e.click());
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), page.$eval('#auth-submit', (e) => e.click())]);
+    await page.waitForFunction(() => DB.isReady() && !document.body.classList.contains('gated'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('interviewprep.owner')), null);      // the first real account still gets the original storage
+    await page.evaluate(() => { state.autospeak = false; state.practiceDraft = { role: 'Teacher', round: 'Mixed', minutes: 10 }; startPractice(); });
+    await page.waitForFunction(() => state.practice);
+    const call = await page.evaluate(() => T.calls.at(-1));
+    assert.match(call.url, /^\/api\/sarvam\?op=api&path=%2Fv2%2Fchat%2Fcompletions$/);
+    assert.equal(await page.evaluate(() => T.calls.some((c) => /api\.sarvam\.ai/.test(c.url))), false);
+    await openTab(page, 'settings'); assert.deepEqual(await page.evaluate(() => [document.querySelector('#key-own').hidden, document.querySelector('#key-demo').hidden]), [true, false]);
+    await openTab(page, 'targets'); assert.equal(await page.$eval('#sample-resume', (e) => e.hidden), false);
+    await page.$eval('#sample-resume', (e) => e.click()); await page.waitForFunction(() => state.profile && document.querySelector('#busy').hidden);
   },
   async 'language modes and translation'(b) {
     const { page, click, answer, until, shot } = await newPage(b);
@@ -145,9 +240,9 @@ const TESTS = {
     const prompts = {};
     for (const mode of ['native', 'english', 'bilingual', 'codemix', 'improve']) {
       if (!(await page.evaluate((m) => !!MODES[m], mode))) continue;
-      await page.evaluate((m) => { state.mode = m; state.practice = null; state.practiceDraft = { role: 'Teacher', round: 'Mixed', count: 3 }; renderPractice(); showTab('practice'); T.calls = []; startPractice(); }, mode);
+      await page.evaluate((m) => { state.mode = m; state.practice = null; state.practiceDraft = { role: 'Teacher', round: 'Mixed', minutes: 10 }; renderPractice(); showTab('practice'); T.calls = []; startPractice(); }, mode);
       await until(() => state.practice);
-      prompts[mode] = await page.evaluate(() => T.calls.find((c) => c.url.endsWith('completions')).body.messages[1].content.match(/Every question must be written in (.*)/)[1]);
+      prompts[mode] = await page.evaluate(() => T.calls.find((c) => c.url.endsWith('completions')).body.messages[1].content.match(/Write the question in (.*)/)[1]);
       if (mode === 'improve') { await answer(); assert.match(await page.$eval('.fbcard', (e) => e.textContent), /professional English/); }
     }
     console.log('  modes: ' + (await page.evaluate(() => Object.keys(MODES).join(', '))));
@@ -171,28 +266,6 @@ const TESTS = {
     const log = await page.evaluate(() => JSON.stringify(state.guardLog));
     assert.doesNotMatch(log, /Asha|9876/); assert.match(log, /Phone/);
     await openTab(page, 'targets'); await shot('guard');
-  },
-  async 'motion walkthrough uses real quotes and can be stepped'(b) {
-    const { page, click, answer, until, shot } = await newPage(b);
-    await page.evaluate(() => { state.practiceDraft = { role: 'Teacher', round: 'Mixed', count: 3 }; showTab('practice'); startPractice(); });
-    await until(() => state.practice); await answer();
-    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /three@/.test(r.name))), false);   // loaded only when needed
-    await click('[data-act="motion"]'); await page.waitForSelector('.motion');
-    await page.waitForSelector('.bridgebox:not([hidden]) canvas');
-    await until(() => Motion.playing);
-    assert.equal(await page.evaluate(() => state.practice.motion.steps.length), 3);            // the invented quote is dropped
-    assert.deepEqual(await page.$$eval('.msaid mark', (l) => l.map((e) => e.textContent)), ['I led the project', 'cut the reporting time']);
-    await until(() => Motion.i === 1); await new Promise((r) => setTimeout(r, 1700)); await shot('motion-step');
-    await click('[data-act="motion-play"]'); assert.equal(await page.evaluate(() => Motion.playing), false);
-    await click('[data-act="motion-next"]'); await click('[data-act="motion-next"]');
-    await page.waitForSelector('.motion.ended'); await new Promise((r) => setTimeout(r, 1800)); await shot('motion-end');
-    assert.equal(await page.evaluate(() => window.XSS), undefined);
-    assert.ok(await page.evaluate(() => Bridge.now.ball > Bridge.layout.right));                 // the bridge is whole and the ball is across
-    const cut = await page.evaluate(() => bridgeLayout([{ kind: 'keep' }, { kind: 'filler' }, { kind: 'missing' }]));
-    assert.deepEqual(cut.items.map((x) => x.crate), [false, true, false]); assert.equal(cut.items[1].x, 0);
-    await page.setViewport({ width: 360, height: 800 }); await new Promise((r) => setTimeout(r, 300)); await shot('motion-phone');
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await click('[data-act="next-q"]'); await until(() => state.practice.phase === 'ask' && !document.querySelector('.motion'));
   },
   async 'an uploaded resume fills the target form, and the current package stays private'(b) {
     const { page, click, until, shot } = await newPage(b);
@@ -229,7 +302,7 @@ const TESTS = {
     two.on('dialog', (d) => d.accept());
     const open = () => two.goto(BASE, { waitUntil: 'networkidle0' });
     await open();
-    await two.evaluate(() => setAuthMode('login'));
+    await two.evaluate(() => { setAuthMode('signup'); setAuthMode('login'); });
     await two.type('#auth-email', email); await two.type('#auth-password', 'secret123');
     await Promise.all([two.waitForNavigation({ waitUntil: 'networkidle0' }), two.$eval('#auth-submit', (e) => e.click())]);
     await two.waitForFunction(() => state.apiKey === 'sk_follow_me');
@@ -298,7 +371,7 @@ const TESTS = {
   },
   async 'API errors are shown and nothing is scored or saved'(b) {
     const { page, click, until } = await newPage(b);
-    await page.evaluate(() => { state.practiceDraft = { role: 'Accountant', round: 'Mixed', count: 3 }; startPractice(); }); await until(() => state.practice);
+    await page.evaluate(() => { state.practiceDraft = { role: 'Accountant', round: 'Mixed', minutes: 10 }; startPractice(); }); await until(() => state.practice);
     for (const [code, re] of [[403, 'key is correct'], [402, 'no credits'], [429, 'rate limit'], [500, 'having a problem']]) {
       await page.evaluate((c) => { T.fail = c; document.querySelector('#toast').textContent = ''; }, code);
       await page.$eval('#p-answer', (e) => { e.value = 'A sufficiently long answer here.'; });
@@ -313,25 +386,25 @@ const TESTS = {
   },
   async 'plans for every role family fit a phone'(b) {
     const { page, plan, shot } = await newPage(b, 360);
-    const titles = ['Backend Engineer', 'Data Engineer', 'Machine Learning Engineer', 'Product Manager', 'Business Analyst', 'Financial Analyst', 'Marketing Manager', 'Sales Executive', 'UX Designer', 'HR Business Partner', 'Project Manager', 'Customer Success Manager', 'Operations Manager', 'Pastry Chef'];
+    const titles = ['Backend Engineer', 'Data Engineer', 'Machine Learning Engineer', 'Product Manager', 'Business Analyst', 'Financial Analyst', 'Marketing Manager', 'Sales Executive', 'UX Designer', 'HR Business Partner', 'Cybersecurity Analyst', 'Cloud Engineer', 'Staff Nurse', 'Legal Counsel', 'Research Associate', 'Project Manager', 'Customer Success Manager', 'Operations Manager', 'Pastry Chef'];
     for (const t of titles) {
       await plan(t, 'Acme');
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(over <= 0, t + ' is ' + over + 'px too wide');
     }
-    assert.equal(await page.evaluate(() => new Set(journeys().map((j) => j.family)).size), 14);
+    assert.equal(await page.evaluate(() => new Set(journeys().map((j) => j.family)).size), 19);
     await shot('phone-journey');
     await openTab(page, 'home'); await shot('phone-home');
     await openTab(page, 'targets'); await page.$eval('[data-act="del-target"]', (e) => e.click());
-    await page.waitForFunction(() => journeys().length === 13 && state.targets.length === 13, { timeout: 8000 });
+    await page.waitForFunction(() => journeys().length === 18 && state.targets.length === 18, { timeout: 8000 });
   },
 };
 
 (async () => {
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-  await Promise.all(Object.entries(TESTS).map(async ([name, fn]) => {
+  await Promise.all(Object.entries(TESTS).filter(([name]) => !process.env.ONLY || new RegExp(process.env.ONLY).test(name)).map(async ([name, fn]) => {
     try { await fn(browser); console.log('ok     ' + name); }
-    catch (e) { failed++; console.log('FAILED ' + name + '\n       ' + String(e.stack).split('\n').slice(0, 6).join('\n       ')); }
+    catch (e) { failed++; console.log('FAILED ' + name + '\n       ' + String(e.stack).split('\n').filter((l, i) => i < 6 || /test_platform/.test(l)).join('\n       ')); }
   }));
   await browser.close();
   const bad = errors.filter((e) => !/Failed to load resource/.test(e));

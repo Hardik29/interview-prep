@@ -64,7 +64,9 @@ function sessionContext(s) {
   if (j && j.level) lines.push('LEVEL: ' + j.level);
   if (co && co.facts.length) lines.push('PUBLIC FACTS ABOUT THIS COMPANY’S INTERVIEWS: ' + co.facts.join(' '));
   if (j && j.notes) lines.push('CANDIDATE-REPORTED NOTES (unverified): ' + j.notes.slice(0, 1200));
-  return { j, fam, co, lines, skills: (j ? j.skills : Roles.skillList(fam)).map((x) => x.name) };
+  // without a company plan: this profession's skills, plus what the resume shows
+  const list = j ? j.skills : Roles.skillList(fam).concat(((state.profile && state.profile.skillset) || []).filter((k) => !Object.keys(fam.skills).some((n) => Career.sameSkill(n, k.name)))).slice(0, 20);
+  return { j, fam, co, lines, list, skills: list.map((x) => x.name) };
 }
 function persona(ctx) {
   return 'You are ' + ctx.fam.persona + (ctx.co && ctx.co.style ? '. Your style ' + ctx.co.style : '') + '. You interview fairly and never claim to know a company’s confidential process.';
@@ -73,49 +75,75 @@ function resumeBlock(max) {
   return state.resumeText.trim() ? scrubPii(state.resumeText).slice(0, max) : 'not provided';
 }
 
-const QUESTION_SCHEMA = J.obj({ q: J.str, type: J.str, why: J.str, skill: J.str });
+const QUESTION_SCHEMA = J.obj({ q: J.str, type: J.str, why: J.str, skill: J.str, move: J.oneOf(['new_topic', 'follow_up']) });
 
-function generateQuestionsPrompt(cfg) {
-  const plan = langPlan(cfg.mode || state.mode, state.langs);
-  const ctx = sessionContext(cfg);
-  const user = [
-    'CANDIDATE RESUME:',
-    resumeBlock(6000),
-    '',
-    ...ctx.lines,
-    'ROUND: ' + cfg.round,
-    'JOB DESCRIPTION:',
-    cfg.jd ? cfg.jd.slice(0, 4000) : 'not provided',
-    '',
-    'ROUND RULE: ' + (cfg.roundObj ? kindRule(cfg.roundObj) : roundRule(cfg.round)),
-    'SKILLS FOR THIS ROLE: ' + ctx.skills.join('; '),
-    '',
-    'Write ' + cfg.count + ' interview questions for this candidate:',
-    '- probe specific claims, projects and gaps in the resume when there is one',
-    '- include questions drawn from the job description when one is given',
-    '- use the vocabulary and standards of this profession',
-  ];
-  if (cfg.difficulty) user.push('- difficulty: ' + LEVELS[cfg.difficulty] + ' (' + cfg.difficulty + ' of 5)');
-  if (cfg.asked && cfg.asked.length) user.push('- do NOT repeat or rephrase these: ' + cfg.asked.map((x) => '"' + x.slice(0, 140) + '"').join(' | '));
-  if (cfg.last) user.push('- the last answer scored ' + cfg.last.score + '/10 on "' + cfg.last.q.slice(0, 140) + '". Build on it if it was weak, or move to a different skill if it was strong');
-  const caseLike = cfg.roundObj && ['case', 'assessment', 'design', 'scenario'].includes(cfg.roundObj.kind);
-  user.push(
-    caseLike ? 'Each question: give the short context and any numbers needed in at most 90 words, then ask ONE thing.'
-      : 'Each question: ONE sentence, at most 30 words, asking one thing only. Never join two questions with "and" (e.g. no "walk me through X and explain Y"). No yes/no questions.',
-    'Every question must be written in ' + writeIn(plan.question, plan.mixed) + '.',
-    '"skill" must be copied exactly from SKILLS FOR THIS ROLE, or be an empty string.',
-    '',
-    'Return JSON: {"questions":[{"q":"...","type":"hr|behavioural|technical|case|scenario|design|portfolio|managerial","why":"one short line on what the interviewer is checking","skill":"..."}]}',
-  );
-  return [{ role: 'system', content: persona(ctx) + ' ' + JSON_ONLY }, { role: 'user', content: user.join('\n') }];
+/* No question is stored anywhere. Every one is written live, from a skill and an angle picked at random,
+   so two interviews for the same job do not repeat. The angles fit any profession. */
+const ANGLES = ['a decision they had to defend', 'a mistake or a near miss', 'working with too little time, money, people or information', 'how they know that something worked', 'a disagreement with a colleague, client or manager',
+  'the first thing they would check, and why', 'a sudden change that breaks the plan', 'explaining it to someone outside the field', 'what they would do differently today', 'a choice between two reasonable options', 'an estimate they must make and justify', 'an unusual case that the normal method does not cover'];
+const pickRandom = (a) => a[Math.floor(Math.random() * a.length)];
+
+function interviewBrief(cfg, ctx) {
+  const level = (ctx.j && ctx.j.level) || state.user.level;
+  return 'Imagine you are ' + ctx.fam.persona + (cfg.company ? ', hiring at ' + cfg.company : '') + '. You are interviewing a candidate for the role of ' + cfg.role + (level ? ' (' + level + ')' : '')
+    + '. This is the ' + ((cfg.roundObj && cfg.roundObj.name) || cfg.round || 'mock') + ' round and it lasts ' + (cfg.minutes || 15) + ' minutes. Ask only what a real interviewer for this job would ask in this round, in your own natural words.'
+    + (ctx.co && ctx.co.style ? ' Your style ' + ctx.co.style + '.' : '') + ' You are fair, you listen, and you never claim to know a company’s confidential process.';
 }
 
-async function generateQuestions(cfg) {
-  const parsed = await Sarvam.chatJson(generateQuestionsPrompt(cfg), { maxTokens: 2000, temperature: 0.5, schemaName: 'questions', schema: J.obj({ questions: J.arr(QUESTION_SCHEMA) }) });
-  const list = (parsed && parsed.questions) || [];
-  const qs = list.map((q) => (typeof q === 'string' ? { q, type: 'general', why: '', skill: '' } : { q: String(q.q || q.question || ''), type: String(q.type || 'general'), why: String(q.why || ''), skill: String(q.skill || '') })).filter((q) => q.q.trim());
-  if (!qs.length) throw new Error('The model did not return any questions. Try again.');
-  return qs.slice(0, cfg.count);
+/* Follow-ups asked in a row, ending with the current question. */
+function followRun(s) {
+  let n = 0;
+  for (let i = s.idx; i >= 0 && s.questions[i] && s.questions[i].type === 'follow-up'; i--) n++;
+  return n;
+}
+
+function questionPrompt(cfg) {
+  const plan = langPlan(cfg.mode || state.mode, state.langs);
+  const ctx = sessionContext(cfg);
+  const used = (cfg.questions || []).map((x) => x.skill).filter(Boolean);
+  const fresh = ctx.skills.filter((k) => !used.includes(k));
+  const past = (cfg.answers || []).slice(-5).map((a) => 'You asked: ' + cfg.questions[a.qIndex].q + '\nCandidate: ' + a.text.slice(0, 900) + '\n(You judged it ' + a.feedback.score + '/10)');
+  const run = past.length ? followRun(cfg) : 0;
+  const caseLike = cfg.roundObj && ['case', 'assessment', 'design', 'scenario'].includes(cfg.roundObj.kind);
+  const user = [
+    ...ctx.lines,
+    'JOB DESCRIPTION: ' + (cfg.jd ? cfg.jd.slice(0, 4000) : 'not provided'),
+    'CANDIDATE RESUME:', resumeBlock(5000), '',
+    'QUESTION TYPE FOR THIS ROUND: ' + (cfg.roundObj ? kindRule(cfg.roundObj) : roundRule(cfg.round)),
+    'SKILLS FOR THIS ROLE: ' + ctx.skills.join('; '),
+    ...(past.length ? ['', 'THE INTERVIEW SO FAR:', ...past] : []),
+    '',
+    'Write your next question.',
+    !past.length ? 'This is the opening question. "move" is "new_topic".'
+      : run >= 2 ? 'You have already followed up twice. Move to a different skill now. "move" is "new_topic".'
+        : 'First decide what a good interviewer would do after the last answer. "follow_up": dig into something specific the candidate just said, because it was vague, surprising, incomplete, or strong enough to push further; name that thing in the question. "new_topic": the answer was complete, or there is nothing more to learn, so ask a different question on another skill.'
+          + (cfg.answers[cfg.answers.length - 1].feedback.score < 6 ? ' The last answer was thin. A good interviewer would normally follow up on it.' : ''),
+    'For a new topic, prefer this skill: ' + (cfg.focus || pickRandom(fresh.length ? fresh : ctx.skills)) + '. Try this angle if it suits the round: ' + pickRandom(ANGLES) + '. Use the resume or job description when it gives something specific to ask about.',
+    'Difficulty: ' + LEVELS[cfg.difficulty || 3] + ' (' + (cfg.difficulty || 3) + ' of 5).',
+  ];
+  if (cfg.asked && cfg.asked.length) user.push('Do NOT repeat or rephrase these: ' + cfg.asked.map((x) => '"' + x.slice(0, 140) + '"').join(' | '));
+  user.push(
+    caseLike ? 'Give the short context and any numbers needed in at most 90 words, then ask ONE thing.'
+      : 'ONE sentence, at most 30 words, asking one thing only. Never join two questions with "and" (e.g. no "walk me through X and explain Y"). No yes/no questions.',
+    'Write the question in ' + writeIn(plan.question, plan.mixed) + '.',
+    '"skill" must be copied exactly from SKILLS FOR THIS ROLE, or be an empty string. "why" is one short line on what you are checking.',
+    'Return JSON: {"q":"...","type":"hr|behavioural|technical|case|scenario|design|portfolio|managerial","why":"...","skill":"...","move":"new_topic|follow_up"}',
+  );
+  return [{ role: 'system', content: interviewBrief(cfg, ctx) + ' ' + JSON_ONLY }, { role: 'user', content: user.join('\n') }];
+}
+
+/* Questions from this interview and from recent ones for the same job. */
+function askedBefore(cfg) {
+  const old = docs('session:').filter((d) => d.id !== cfg.id && Career.key(d.role) === Career.key(cfg.role)).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0)).slice(0, 5).flatMap((d) => (d.questions || []).map((x) => x.q));
+  return (cfg.questions || []).map((x) => x.q).concat(old).slice(0, 30);
+}
+
+async function askNext(cfg) {
+  const p = await Sarvam.chatJson(questionPrompt(Object.assign({}, cfg, { asked: askedBefore(cfg) })), { maxTokens: 900, temperature: 0.8, schemaName: 'question', schema: QUESTION_SCHEMA });
+  const q = String(p.q || p.question || '').trim();
+  if (!q) throw new Error('The model did not return a question. Try again.');
+  const follow = p.move === 'follow_up' && !!(cfg.answers && cfg.answers.length) && followRun(cfg) < 2;
+  return { q, type: follow ? 'follow-up' : String(p.type || 'general'), why: String(p.why || ''), skill: String(p.skill || '') };
 }
 
 /* ---------------- scoring ---------------- */
@@ -145,14 +173,14 @@ function evaluatePrompt(q, answer) {
     plan.coachEnglish
       ? 'Also coach the English: "english.corrected" is the answer rewritten in clear professional English with the same facts, "english.tips" has 2-3 short tips.'
       : 'Set "english.corrected" to an empty string and "english.tips" to an empty list.',
-    'Return JSON: {"score": <number 0-10>, "verdict": "strong|ok|weak", "dimensions": [{"name":"...","score":0}], "good": ["2-3 short points"], "improve": ["2-3 short points"], "modelAnswer": "a 4-6 sentence model answer", "followUp": "one follow-up question", "skill": "...", "subskill": "...", "english": {"corrected": "", "tips": []}}',
+    'Return JSON: {"score": <number 0-10>, "verdict": "strong|ok|weak", "dimensions": [{"name":"...","score":0}], "good": ["2-3 short points"], "improve": ["2-3 short points"], "modelAnswer": "a 4-6 sentence model answer", "skill": "...", "subskill": "...", "english": {"corrected": "", "tips": []}}',
   ].join('\n');
   return [{ role: 'system', content: persona(ctx) + ' You are also a strict but fair interview coach. ' + JSON_ONLY }, { role: 'user', content: user }];
 }
 const EVAL_SCHEMA = J.obj({
   score: J.num, verdict: J.oneOf(['strong', 'ok', 'weak']),
   dimensions: J.arr(J.obj({ name: J.str, score: J.num })),
-  good: J.arr(J.str), improve: J.arr(J.str), modelAnswer: J.str, followUp: J.str, skill: J.str, subskill: J.str,
+  good: J.arr(J.str), improve: J.arr(J.str), modelAnswer: J.str, skill: J.str, subskill: J.str,
   english: J.obj({ corrected: J.str, tips: J.arr(J.str) }),
 });
 const ten = (n) => Math.max(0, Math.min(10, Number(n) || 0));
@@ -166,7 +194,6 @@ async function evaluateAnswer(q, answer) {
     good: asStrArr(p.good),
     improve: asStrArr(p.improve),
     modelAnswer: String(p.modelAnswer || '').trim(),
-    followUp: String(p.followUp || '').trim(),
     dimensions: (Array.isArray(p.dimensions) ? p.dimensions : []).map((d) => ({ name: String((d && d.name) || ''), score: ten(d && d.score) })).filter((d) => d.name).slice(0, 6),
     skill: String(p.skill || ''),
     subskill: String(p.subskill || '').slice(0, 60),
@@ -178,8 +205,7 @@ async function evaluateAnswer(q, answer) {
    answers the question, and an independent quality level to compare with the 105B score. */
 const QUALITY = ['No useful answer', 'Weak: vague or mostly wrong', 'Partial: right idea, thin detail', 'Good: correct with specific detail', 'Excellent: correct, specific and well structured'];
 async function classifyAnswer(s, q, answer) {
-  const { fam, j } = sessionContext(s);
-  const skills = j ? j.skills : Roles.skillList(fam);
+  const skills = sessionContext(s).list;
   const criteria = {};
   skills.slice(0, 40).forEach((k, i) => { criteria['s' + i] = k.name + (k.subskills && k.subskills.length ? ': ' + k.subskills.join(', ') : ''); });
   criteria.none = 'None of these skills';
@@ -207,7 +233,7 @@ function resolveSkill(skills, q, fb, prism) {
   return known(fb.skill) || known(q.skill) || (prism && known(prism.skill)) || null;
 }
 
-/* ---- animated topic explainer (shown when an answer is weak) ---- */
+/* ---- topic explainer (shown when an answer is weak) ---- */
 function explainPrompt(q, ans) {
   const code = state.langs.learning;
   const sys = 'You are an interview coach who explains ideas in plain words. ' + JSON_ONLY;
@@ -221,9 +247,7 @@ function explainPrompt(q, ans) {
     '',
     'Explain the topic behind this question so the candidate can answer it next time. Stay factually correct — if you are not sure about a product-specific detail, keep the explanation general.',
     'Write everything in ' + writeIn(code) + '.',
-    'Also pick ONE mini-simulation ONLY if it truly matches the concept: "partitions" (rows spread across partitions / data skew / salting), "pipeline" (data flowing through stages), "beforeafter" (a metric that got better), "steps" (a process in order), "watermark" (ONLY for event time vs processing time / late-arriving streaming events), or "cache" (ONLY for cache hit/miss or cache-aside). If none fits, use "none" — do not force a scene.',
-    'For "pipeline" add simData.stages: three short stage names for THIS topic. For "beforeafter" add simData.before, simData.after and simData.unit (use the numbers in your example).',
-    'Return JSON: {"topic":"2-4 words","oneLiner":"one sentence: what this topic is","points":[{"title":"2-5 words","detail":"one short sentence"} ... 3 to 4 points, in the order they should be learned],"example":"a concrete mini example in 1-2 sentences","tryThis":"one sentence: what to do differently next time","sim":"partitions|pipeline|beforeafter|steps|watermark|cache|none","simData":{"before":0,"after":0,"unit":"%","stages":["","",""]}}',
+    'Return JSON: {"topic":"2-4 words","oneLiner":"one sentence: what this topic is","points":[{"title":"2-5 words","detail":"one short sentence"} ... 3 to 4 points, in the order they should be learned],"example":"a concrete mini example in 1-2 sentences","tryThis":"one sentence: what to do differently next time"}',
   ].join('\n');
   return [{ role: 'system', content: sys }, { role: 'user', content: user }];
 }
@@ -235,7 +259,7 @@ async function explainTopic() {
   if (!ans) return;
   if (!state.apiKey) { toast('Add your Sarvam API key in Settings first.', 'err'); return; }
   const q = s.questions[s.idx];
-  setBusy('Building your animated explanation…');
+  setBusy('Writing the explanation…');
   try {
     const raw = await sarvamChat(explainPrompt(q, ans), { maxTokens: 1200, temperature: 0.4 });
     const p = parseJsonReply(raw);
@@ -250,13 +274,11 @@ async function explainTopic() {
       oneLiner: String(p.oneLiner || ''),
       points,
       example: String(p.example || ''),
-      tryThis: String(p.tryThis || ''),
-      sim: String(p.sim || ''),
-      simData: (p.simData && typeof p.simData === 'object') ? p.simData : null,
+      tryThis: String(p.tryThis || '')
     };
     save();
     renderPractice();
-    toast('Explained — watch the animation.');
+    toast('Explanation added below.');
   } catch (e) {
     toast(e.message || String(e), 'err');
   } finally {
@@ -265,20 +287,37 @@ async function explainTopic() {
 }
 
 /* ---------------- session flow ---------------- */
-const totalQ = (s) => s.total || s.questions.length;
-/* In a full mock, question n belongs to round n of the journey, spread evenly. */
-function roundFor(s, i) {
+/* An interview lasts for a chosen time, not a number of questions. The clock runs only while a question is open. */
+const MIN_LEFT = 60000;
+const usedMs = (s) => (s.usedMs || 0) + (s.phase === 'ask' && s.askedAt ? Date.now() - s.askedAt : 0);
+const leftMs = (s) => (s.minutes || 0) * 60000 - usedMs(s);
+const hasTime = (s) => leftMs(s) >= MIN_LEFT;
+const usedShare = (s) => (s.minutes ? Math.min(1, usedMs(s) / (s.minutes * 60000)) : 1);
+function clockText(s) {
+  const left = Math.ceil(leftMs(s) / 1000);
+  return left <= 0 ? 'Time is up. Finish this answer' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left';
+}
+setInterval(() => { const s = state.practice, el = $('#q-clock'); if (el && s && s.phase === 'ask') el.textContent = clockText(s); }, 1000);
+
+/* In a full mock, the rounds share the time equally. */
+function roundFor(s) {
   const j = s.journeyId ? journeyById(s.journeyId) : null;
   if (!j) return null;
   if (s.roundId !== 'full') return j.rounds.find((r) => r.id === s.roundId) || null;
-  return j.rounds[Math.min(j.rounds.length - 1, Math.floor(i * j.rounds.length / totalQ(s)))];
+  return j.rounds[Math.min(j.rounds.length - 1, Math.floor(usedShare(s) * j.rounds.length))];
 }
 
-function newSession(cfg, questions) {
+function newSession(cfg) {
   return Object.assign({
-    id: 's' + Date.now(), startedAt: Date.now(), lang: langPlan(cfg.mode, state.langs).question,
-    questions, idx: 0, phase: 'ask', draft: '', answers: [], family: Roles.detect(cfg.role).id,
+    id: 's' + Date.now(), startedAt: Date.now(), lang: langPlan(cfg.mode, state.langs).question, usedMs: 0, difficulty: 3,
+    questions: [], idx: 0, phase: 'ask', draft: '', answers: [], family: Roles.detect(cfg.role).id,
   }, cfg);
+}
+async function beginSession(cfg) {
+  const s = newSession(cfg);
+  s.questions.push(await askNext(Object.assign({}, s, { roundObj: roundFor(s) })));
+  state.practice = s;
+  openSession();
 }
 
 async function startPractice() {
@@ -288,46 +327,26 @@ async function startPractice() {
   if (!state.apiKey) { perr('Add your Sarvam API key in Settings first.'); return; }
   if (!role) { perr('Enter the role you are practising for.'); return; }
   setErr('practice-err', '');
-  setBusy('Writing your interview questions…');
-  try {
-    const cfg = { role, company: (d.company || '').trim(), jd: (d.jd || '').trim(), round: d.round || 'Mixed', count: Number(d.count) || 5, mode: state.mode };
-    const questions = await generateQuestions(cfg);
-    state.practice = newSession(cfg, questions);
-    openSession();
-  } catch (e) {
-    perr(e.message || String(e));
-  } finally {
-    setBusy('');
-  }
+  setBusy('Your interviewer is reading your details…');
+  try { await beginSession({ role, company: (d.company || '').trim(), jd: (d.jd || '').trim(), round: d.round || 'Mixed', minutes: Number(d.minutes) || 15, mode: state.mode }); }
+  catch (e) { perr(e.message || String(e)); }
+  finally { setBusy(''); }
 }
 
-/* A journey round (or the full mock). Questions are written one at a time so that
-   difficulty can follow the answers. */
+/* A journey round, or the full mock. */
 async function startRound(journeyId, roundId) {
   const j = journeyById(journeyId);
   if (!j) return;
   if (!state.apiKey) { toast('Add your Sarvam API key in Settings first.', 'err'); return; }
-  const r = j.rounds.find((x) => x.id === roundId);
-  const full = roundId === 'full';
-  const cfg = {
-    journeyId, roundId, role: j.role, company: j.company, jd: j.jd || '', family: j.family, mode: state.mode,
-    round: full ? 'Full mock interview' : r.name, total: full ? Math.max(6, j.rounds.length) : 5, lazy: true, difficulty: 3,
-  };
+  const full = roundId === 'full', minutes = Number(state.practiceDraft.minutes) || 15;
+  const cfg = { journeyId, roundId, role: j.role, company: j.company, jd: j.jd || '', family: j.family, mode: state.mode, round: full ? 'Full mock interview' : j.rounds.find((x) => x.id === roundId).name, minutes: full ? Math.max(30, minutes) : minutes };
   setBusy('Preparing the ' + cfg.round + '…');
-  try {
-    const s = newSession(cfg, []);
-    s.questions = await generateQuestions(Object.assign({}, cfg, { count: 1, roundObj: roundFor(s, 0) }));
-    state.practice = s;
-    showTab('practice');
-    openSession();
-  } catch (e) {
-    toast(e.message || String(e), 'err');
-  } finally {
-    setBusy('');
-  }
+  try { await beginSession(cfg); showTab('practice'); }
+  catch (e) { toast(e.message || String(e), 'err'); }
+  finally { setBusy(''); }
 }
 function openSession() {
-  Motion.pause(); Motion.i = 0;
+  state.practice.askedAt = Date.now();
   save();
   renderPractice();
   window.scrollTo({ top: 0 });
@@ -349,7 +368,7 @@ async function submitAnswer() {
   if (Recorder.active()) { toast('Stop the recording first.', 'err'); return; }
   const text = (($('#p-answer') && $('#p-answer').value) || '').trim();
   if (text.length < 15) { toast('Write or record a longer answer first.', 'err'); return; }
-  const q = s.questions[s.idx];
+  const q = s.questions[s.idx], at = Date.now();
   setBusy('Scoring your answer…');
   try {
     // Prism runs beside the scoring. If it fails, the 105B feedback still stands.
@@ -361,14 +380,13 @@ async function submitAnswer() {
       state.prismStats.n += 1;
       if (Math.abs(fb.prism.quality - fb.score) < 3) state.prismStats.close += 1;
     }
-    const at = Date.now();
     s.answers.push({ qIndex: s.idx, text, feedback: fb, at });
-    if (s.journeyId) {
-      const j = journeyById(s.journeyId);
-      const sk = j && resolveSkill(j.skills, q, fb, fb.prism);
+    s.usedMs = (s.usedMs || 0) + (at - (s.askedAt || at));           // up to the moment of submitting: scoring time is free
+    {
+      const sk = resolveSkill(sessionContext(s).list, q, fb, fb.prism);
       if (sk) {
         fb.countsFor = sk.name;
-        await addEvidence({ at, journeyId: j.id, skill: sk.name, subskill: fb.subskill, score: fb.score * 10, source: 'interview', roundId: s.roundId, sessionId: s.id });
+        await addEvidence({ at, journeyId: s.journeyId || null, skill: sk.name, subskill: fb.subskill, score: fb.score * 10, source: 'interview', roundId: s.roundId, sessionId: s.id });
       }
     }
     s.phase = 'feedback';
@@ -385,40 +403,20 @@ async function submitAnswer() {
 async function nextQuestion() {
   const s = state.practice;
   if (!s) return;
-  if (s.idx + 1 >= totalQ(s)) { await finishSession(); return; }
-  if (s.lazy && !s.questions[s.idx + 1]) {
-    const last = s.answers[s.answers.length - 1];
-    s.difficulty = Progress.nextDifficulty(s.difficulty, last ? last.feedback.score : 6);
-    setBusy('Choosing your next question…');
-    try {
-      const [q] = await generateQuestions(Object.assign({}, s, {
-        count: 1, roundObj: roundFor(s, s.idx + 1), asked: s.questions.map((x) => x.q),
-        last: last ? { q: s.questions[last.qIndex].q, score: last.feedback.score } : null,
-      }));
-      s.questions.push(q);
-    } catch (e) { toast(e.message || String(e), 'err'); return; }
-    finally { setBusy(''); }
-  }
-  s.idx += 1;
+  if (!hasTime(s)) { await finishSession(); return; }
+  const last = s.answers[s.answers.length - 1];
+  s.difficulty = Progress.nextDifficulty(s.difficulty, last ? last.feedback.score : 6);
+  setBusy('Your interviewer is thinking about that answer…');
+  try { s.questions.push(await askNext(Object.assign({}, s, { roundObj: roundFor(s) }))); }
+  catch (e) { toast(e.message || String(e), 'err'); return; }
+  finally { setBusy(''); }
+  s.idx = s.questions.length - 1;
   s.phase = 'ask';
   s.draft = '';
   openSession();
 }
 
-function answerFollowUp() {
-  const s = state.practice;
-  const ans = s && s.answers.find((a) => a.qIndex === s.idx);
-  if (!ans || !ans.feedback.followUp) return;
-  const cur = s.questions[s.idx];
-  s.questions.splice(s.idx + 1, 0, { q: ans.feedback.followUp, type: 'follow-up', why: 'Follow-up on your last answer.', skill: cur.skill || '' });
-  if (s.total) s.total += 1;
-  ans.followed = true;
-  s.idx += 1; s.phase = 'ask'; s.draft = '';
-  openSession();
-}
-
 async function finishSession() {
-  Motion.pause();
   const s = state.practice;
   if (!s.answers.length) { state.practice = null; save(); renderPractice(); return; }
   const avg = s.answers.reduce((a, b) => a + (Number(b.feedback && b.feedback.score) || 0), 0) / s.answers.length;
@@ -439,7 +437,7 @@ async function storeSession(s) {
   save();
   if (!dbReady) return;
   const doc = Object.assign(structuredClone(s), { _id: 'session:' + s.id, type: 'session' });
-  delete doc.explainer; delete doc.motion; delete doc.reportBusy; delete doc.reportError;
+  delete doc.explainer; delete doc.reportBusy; delete doc.reportError;
   await DB.put(doc);
 }
 
@@ -673,7 +671,7 @@ function renderPractice() {
     setVal('#p-company', d.company || '');
     setVal('#p-jd', d.jd || '');
     setVal('#p-round', d.round || 'Mixed');
-    setVal('#p-count', String(d.count || 5));
+    setVal('#p-minutes', String(d.minutes || 15));
     renderMode();
     return;
   }
@@ -681,8 +679,6 @@ function renderPractice() {
   setup.hidden = true;
   sess.hidden = false;
   sess.innerHTML = s.phase === 'done' ? doneHtml(s) : sessionHtml(s);
-  playExplainer();
-  if ($('.motion', sess)) { Motion.show(Motion.i, false); Bridge.mount(s.motion); }
   const plan = langPlan(s.mode || state.mode, state.langs);
   if (plan.translate && s.phase === 'ask' && state.apiKey) translateBlock('q');
 }
@@ -714,7 +710,6 @@ function prismHtml(f) {
 
 function sessionHtml(s) {
   const q = s.questions[s.idx];
-  const total = totalQ(s);
   const ans = s.answers.find((a) => a.qIndex === s.idx);
   const plan = langPlan(s.mode || state.mode, state.langs);
   const r = s.roundId === 'full' ? roundFor(s, s.idx) : null;
@@ -724,11 +719,12 @@ function sessionHtml(s) {
       <div><strong>${esc(s.round || 'Mock interview')}</strong><span class="muted">${esc(s.role || '')}${s.company ? ' at ' + esc(s.company) : ''}</span></div>
       <button class="btn ghost" data-act="end-session">End interview</button>
     </div>
-    <progress class="qprogress" max="${total}" value="${s.idx + (s.phase === 'feedback' ? 1 : 0)}" aria-label="Interview progress"></progress>
+    <progress class="qprogress" max="100" value="${Math.round(100 * usedShare(s))}" aria-label="Interview time used"></progress>
     <div class="card qcard">
       <div class="qmeta">
-        <span class="pill">Question ${s.idx + 1} of ${total}</span>
-        <span class="pill type">${esc(r ? r.name : (q.type || 'general'))}</span>
+        <span class="pill">Question ${s.idx + 1}</span>
+        <span class="pill" id="q-clock">${clockText(s)}</span>
+        <span class="pill type">${esc(q.type === 'follow-up' ? 'Follow-up' : r ? r.name : (q.type || 'general'))}</span>
         ${s.difficulty ? `<span class="pill">Difficulty ${s.difficulty} of 5</span>` : ''}
       </div>
       <p class="qtext">${esc(q.q)}</p>
@@ -755,8 +751,7 @@ function sessionHtml(s) {
     const f = ans.feedback;
     const weak = (Number(f.score) || 0) < 7 || f.verdict === 'weak';
     const exp = s.explainer && s.explainer.qIndex === s.idx ? s.explainer : null;
-    const mo = s.motion && s.motion.qIndex === s.idx ? s.motion : null;
-    const last = s.idx + 1 >= total;
+    const last = !hasTime(s);
     html += `
     <div class="card fbcard">
       <div class="fbtop"><div>
@@ -774,15 +769,14 @@ function sessionHtml(s) {
       ${f.modelAnswer ? `<details><summary>Model answer</summary><p>${esc(f.modelAnswer)}</p></details>` : ''}
       ${prismHtml(f)}
       ${f.countsFor ? `<p class="small muted">Counts towards your ${esc(f.countsFor)} level.</p>` : ''}
-      ${f.followUp ? `<div class="followup"><p><strong>Follow-up:</strong> ${esc(f.followUp)}</p>${ans.followed ? '' : '<button class="btn ghost" data-act="follow-up">Answer the follow-up</button>'}</div>` : ''}
       <h4>Your answer</h4>
       <p class="answer-quote">${esc(ans.text)}</p>
       <div class="row">
-        ${mo ? '' : '<button class="btn" data-act="motion">Show me a better answer in motion</button>'}
-        ${weak && !exp ? '<button class="btn ghost" data-act="explain">Explain this topic — animated</button>' : ''}
+        ${weak && !exp ? '<button class="btn ghost" data-act="explain">Explain this topic</button>' : ''}
         <button class="btn primary" data-act="next-q">${last ? 'See my result' : 'Next question'}</button>
+        ${last ? '' : '<span class="small muted">The clock stops while you read this.</span>'}
       </div>
-    </div>${mo ? motionHtml(mo, ans.text) : ''}${exp ? explainerHtml(exp) : ''}`;
+    </div>${exp ? explainerHtml(exp) : ''}`;
   }
   return html;
 }

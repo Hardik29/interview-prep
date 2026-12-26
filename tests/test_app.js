@@ -34,13 +34,11 @@ const PROFILE = {
   queries: ['data analyst', 'power bi analyst'],
 };
 
-const QUESTIONS = {
-  questions: [
+const QUESTIONS = [
     { q: 'Tell me about yourself.', type: 'hr', why: 'Opening answer, checks structure and relevance.' },
     { q: 'You say your Power BI dashboards cut reporting time by 60%. Walk me through how you measured that.', type: 'behavioural', why: 'Checks whether the claim is real and specific.' },
     { q: 'How would you find the cause of a sudden drop in weekly active users?', type: 'technical', why: 'Tests SQL thinking and hypothesis-driven analysis.' },
-  ],
-};
+];
 
 const ROLE_REQ = { skills: [
   { skill: 'SQL', importance: 'high' }, { skill: 'Python', importance: 'high' }, { skill: 'Power BI', importance: 'high' },
@@ -72,7 +70,6 @@ const EXPLAINER = {
   ],
   example: 'At Nimbus Retail, reporting took 6 hours a week; I rebuilt the Power BI model and it dropped to 2.',
   tryThis: 'Answer with one example and give the Result with a number.',
-  sim: 'partitions',
 };
 
 const FEEDBACK = {
@@ -81,7 +78,6 @@ const FEEDBACK = {
   good: ['Clear opening and relevant background', 'Mentioned the dashboard result'],
   improve: ['Add one concrete number for the Python analysis', 'Keep it to 90 seconds'],
   modelAnswer: 'I am a data analyst with two years of experience...',
-  followUp: 'Which of those dashboards had the biggest business impact?',
 };
 
 const ARBEITNOW = {
@@ -156,8 +152,8 @@ const stub = `(() => {
         else if (last.includes('Grade the answer.')) out = JSON.stringify({ verdict: 'correct', explanation: 'A view is computed on read; a materialized view stores the result.', missing: '' });
         else if (last.includes('Explain the concept they need to understand')) out = JSON.stringify(${JSON.stringify(EXPLAINER)});
         else if (last.includes('Compare the resume with the target')) out = JSON.stringify(${JSON.stringify(GAP)}); else if (last.includes('List the 10-14 most important skills')) out = JSON.stringify(${JSON.stringify(ROLE_REQ)}); else if (last.includes('What is trending for this role in India right now')) out = JSON.stringify(${JSON.stringify(TREND)}); else if (last.includes('Explain the topic behind this question')) out = JSON.stringify(${JSON.stringify(EXPLAINER)}); else if (last.includes("CANDIDATE'S ANSWER:")) { window.__evalCount = (window.__evalCount || 0) + 1; out = JSON.stringify(window.__evalCount === 1 ? Object.assign({}, ${JSON.stringify(FEEDBACK)}, { score: 4.5, verdict: "weak" }) : ${JSON.stringify(FEEDBACK)}); }
-        else if (last.includes('Write ') && last.includes('interview questions')) out = JSON.stringify(${JSON.stringify(QUESTIONS)});
-        else if (last.includes('Rate every opening')) out = JSON.stringify({ jobs: [{ n: 1, fit: 82, why: 'Built 12 dashboards.', missing: 'dbt' }, { n: 2, fit: 91, why: 'SQL at scale.', missing: '' }, { n: 99, fit: 5, why: '', missing: '' }] });
+        else if (last.includes('Write your next question')) { window.__q = (window.__q || 0) + 1; out = JSON.stringify(Object.assign({ skill: 'SQL', move: 'new_topic' }, ${JSON.stringify(QUESTIONS)}[(window.__q - 1) % 3])); }
+        else if (last.includes('Rate every opening')) out = JSON.stringify({ jobs: [{ n: 1, required: [{ skill: 'SQL', have: 'yes' }, { skill: 'dbt', have: 'no' }], career: 80, level: 80, growth: 50, why: 'Built 12 dashboards.', missing: 'dbt' }, { n: 2, required: [{ skill: 'SQL', have: 'yes' }], career: 90, level: 90, growth: 50, why: 'SQL at scale.', missing: '' }, { n: 99, required: [], career: 5, why: '', missing: '' }] });
         else if (last.includes('Read this resume and summarise')) out = JSON.stringify(${JSON.stringify(PROFILE)});
         return json({ id: 'x', model: body.model, choices: [{ index: 0, message: { role: 'assistant', content: out }, finish_reason: 'stop' }] });
       }
@@ -229,7 +225,8 @@ const stub = `(() => {
   const jobTitles = await page.$$eval('.job h3', (els) => els.map((e) => e.textContent));
   log('JOB TITLES:', JSON.stringify(jobTitles));
   const fits = await page.$$eval('.job .fit b', (els) => els.map((e) => Number(e.textContent)));
-  if (fits.join() !== '91,82') throw new Error('Jobs are not sorted by fit: ' + fits);
+  if (fits.length < 2 || fits[0] <= fits[1]) throw new Error('Jobs are not sorted by match: ' + fits);
+  log('match scores:', fits.join());
   log('job sites:', await page.$eval('#jobs-sources', (e) => e.textContent));
   log('jobs meta:', await page.$eval('#jobs-meta', (e) => e.textContent));
   log('official links:', await page.$$eval('#jobs-links a', (els) => els.map((e) => e.textContent + ' -> ' + e.href).join('\n   ')));
@@ -261,6 +258,7 @@ const stub = `(() => {
 
   // answer all 3 questions
   for (let i = 1; i <= 3; i++) {
+    if (i === 3) await page.evaluate(() => { state.practice.usedMs = 14.5 * 60000; });       // the time is nearly up
     await page.type('#p-answer', 'I built twelve Power BI dashboards at Nimbus Retail and cut weekly reporting time by sixty percent.');
     await tap('[data-act="submit-answer"]');
     await page.waitForSelector('.fbcard', { timeout: 15000 });
@@ -273,20 +271,7 @@ const stub = `(() => {
       log('explainer topic:', await page.$eval('.explainer h3', (e) => e.textContent));
       log('explainer points:', await page.$$eval('.exp-points li', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()).join(' || ')));
       log('explain button gone after explain:', (await page.$('[data-act="explain"]')) === null);
-      await sleep(300);
-      await shot('07b-explainer-start');
-      await sleep(2600);
-      await shot('07c-explainer-done');
-      const anim = await page.evaluate(() => {
-        const el = document.querySelector('.exp-points li');
-        const dot = document.querySelector('.exp-dot');
-        return { liOpacity: getComputedStyle(el).opacity, dotTransform: getComputedStyle(dot).transform, dotOpacity: getComputedStyle(dot).opacity };
-      });
-      log('after animation:', JSON.stringify(anim));
-      await tap('[data-act="replay-explainer"]');
-      await sleep(200);
-      log('after replay, first point opacity (should be <1 while replaying):', await page.evaluate(() => getComputedStyle(document.querySelector('.exp-points li')).opacity));
-      await sleep(2600);
+      await shot('07b-explainer');
     }
     await tap('[data-act="next-q"]');
     await sleep(300);

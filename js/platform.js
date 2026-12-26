@@ -63,7 +63,7 @@ async function translateBlock(key) {
 
 /* ---------------- journeys: one company and role ---------------- */
 const JOURNEY_SCHEMA = J.obj({
-  skills: J.arr(J.obj({ name: J.str, subskills: J.arr(J.str) })),
+  skills: J.arr(J.obj({ name: J.str, category: J.oneOf(Career.CATEGORIES), subskills: J.arr(J.str), related: J.arr(J.str) })),
   rounds: J.arr(J.obj({ kind: J.oneOf(Object.keys(Roles.KINDS)), name: J.str, focus: J.str, tip: J.str, basis: J.oneOf(['public', 'jd', 'candidate', 'estimate']) })),
 });
 
@@ -78,10 +78,10 @@ function journeyPrompt(t, company, fam) {
       'CANDIDATE-REPORTED EXPERIENCES (unverified): ' + (t.notes ? t.notes.slice(0, 3000) : 'none'),
       'TYPICAL TEMPLATE FOR THIS PROFESSION: ' + JSON.stringify({ skills: Object.keys(fam.skills), rounds: Roles.roundList(fam).map((r) => r.name + ' (' + r.kind + ')') }),
       '',
-      'Adapt the template to this exact role. Give 6-9 skills with 2-4 subskills each, and 4-6 rounds in order.',
+      'Adapt the template to this exact role. Give 6-9 skills with 2-4 subskills each, and 4-6 rounds in order. "category" is one of: ' + Career.CATEGORIES.join(', ') + '. "related" names up to 3 skills from other jobs that carry over to this one.',
       'Round "kind" is one of: ' + Object.keys(Roles.KINDS).join(', ') + '. "focus" is under 15 words. "tip" is one sentence on how to prepare.',
       '"basis" says where the round comes from: "public" only if a PUBLIC COMPANY FACT states it, "jd" if the job description states it, "candidate" if the reported experiences state it, otherwise "estimate".',
-      'Return JSON: {"skills":[{"name":"...","subskills":["..."]}],"rounds":[{"kind":"...","name":"...","focus":"...","tip":"...","basis":"estimate"}]}',
+      'Return JSON: {"skills":[{"name":"...","category":"...","subskills":["..."],"related":["..."]}],"rounds":[{"kind":"...","name":"...","focus":"...","tip":"...","basis":"estimate"}]}',
     ].join('\n') },
   ];
 }
@@ -101,7 +101,7 @@ async function buildJourney(targetId, company) {
       const co = Companies.find(company);
       const rounds = (Array.isArray(p.rounds) ? p.rounds : []).filter((r) => r && r.name && Roles.KINDS[r.kind]).slice(0, 7)
         .map((r, i) => ({ id: 'r' + (i + 1), kind: r.kind, name: String(r.name), focus: String(r.focus || ''), tip: String(r.tip || ''), basis: Companies.checkBasis(r.basis, { company: co, jd: j.jd, notes: j.notes }) }));
-      const skills = (Array.isArray(p.skills) ? p.skills : []).filter((k) => k && k.name).slice(0, 10).map((k) => ({ name: String(k.name).trim(), subskills: asStrArr(k.subskills).slice(0, 5) }));
+      const skills = Career.cleanSkills(p.skills, 10).map(({ name, category, subskills, related }) => ({ name, category, subskills, related }));
       if (rounds.length < 2 || skills.length < 3) throw new Error('The model returned an incomplete plan.');
       Object.assign(j, { rounds, skills, tailored: true });
     } catch (e) { problem = e.message; }
@@ -143,6 +143,7 @@ function recsHtml(j, r) {
   return recs.length ? `<ul class="recs">${recs.map((x) => `<li><span><strong>${esc(x.text)}</strong><span class="muted small">${esc(x.why)}</span></span><button class="btn ghost" ${REC_ACT(j, x)}>Start</button></li>`).join('')}</ul>` : '';
 }
 
+const minuteOptions = () => [5, 10, 15, 20, 30, 45, 60].map((n) => `<option value="${n}"${n === (Number(state.practiceDraft.minutes) || 15) ? ' selected' : ''}>${n} minutes</option>`).join('');
 function renderJourneys() {
   const el = $('#journey-area');
   if (!el) return;
@@ -165,7 +166,8 @@ function renderJourneys() {
         <p class="small muted">${j.tailored ? 'Each round shows where it comes from. Companies change their process, so confirm it with your recruiter.' : 'These are standard rounds for this profession.'}</p>
         <ol class="rounds">${j.rounds.map((x) => { const b = best(x.id); return `<li><div><strong>${esc(x.name)}</strong> <span class="tag basis-${x.basis}" title="${esc(Companies.BASIS[x.basis].note)}">${esc(Companies.BASIS[x.basis].label)}</span><span class="muted small">${esc(x.focus)}</span>${x.tip ? `<span class="small">${esc(x.tip)}</span>` : ''}${b >= 0 ? `<span class="small ok">Best score ${fmtScore(b)} / 10</span>` : ''}</div><button class="btn ${b >= 0 ? 'ghost' : x === firstNew ? 'primary' : ''}" data-act="start-round" data-id="${esc(j.id)}" data-round="${esc(x.id)}">${b >= 0 ? 'Practise again' : 'Start round'}</button></li>`; }).join('')}</ol>
         ${trBox('journey:' + j.id)}
-        <div class="row"><button class="btn" data-act="start-round" data-id="${esc(j.id)}" data-round="full">Full mock interview</button><button class="btn" data-act="live-open" data-id="${esc(j.id)}">Live voice interview</button></div>
+        <div class="filterrow"><label for="round-minutes">Time for a round</label><select id="round-minutes" class="auto">${minuteOptions()}</select></div>
+        <div class="row"><button class="btn" data-act="start-round" data-id="${esc(j.id)}" data-round="full">Full mock interview (30 minutes or more)</button><button class="btn" data-act="live-open" data-id="${esc(j.id)}">Live voice interview</button></div>
         ${co ? `<h4>From ${esc(co.name)}</h4>${co.facts.length ? `<ul class="small">${co.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<p class="small"><a href="${esc(co.source)}" target="_blank" rel="noopener">${co.facts.length ? 'Read the company page' : 'Open the official hiring page'}</a>${co.facts.length ? ' (checked 26 Dec 2026)' : '. This app has no checked facts for this company, so its rounds are estimates.'}</p>` : ''}
       </div>
       ${planHtml(j)}
@@ -178,7 +180,8 @@ function renderJourneys() {
 }
 
 /* ---------------- weekly plan ---------------- */
-const PLAN_SCHEMA = J.obj({ weeks: J.arr(J.obj({ title: J.str, tasks: J.arr(J.obj({ text: J.str, skill: J.str, kind: J.oneOf(['learn', 'practise', 'review']) })) })) });
+const TASK_KINDS = ['concept', 'assignment', 'project', 'case study', 'exercise', 'mock interview', 'assessment', 'certification', 'review'];
+const PLAN_SCHEMA = J.obj({ weeks: J.arr(J.obj({ title: J.str, tasks: J.arr(J.obj({ text: J.str, skill: J.str, kind: J.oneOf(TASK_KINDS) })) })) });
 async function makePlan(id) {
   const j = journeyById(id);
   if (!j || needKey()) return;
@@ -190,12 +193,17 @@ async function makePlan(id) {
       { role: 'system', content: 'You are a practical interview coach. ' + JSON_ONLY },
       { role: 'user', content: ['ROLE: ' + nameOf(j), 'ROUNDS: ' + j.rounds.map((x) => x.name + ' (' + x.focus + ')').join('; '),
         'SKILL LEVELS FROM REAL ASSESSMENTS (0-100): ' + r.levels.map((l) => l.name + ': ' + (l.level == null ? 'not assessed' : l.level) + (l.weak.length ? ', weak in ' + l.weak.map((w) => w.name).join(', ') : '')).join('; '),
-        'RESUME GAPS: ' + ((state.profile && state.profile.gaps) || []).join('; '), '',
-        'Write a ' + weeks + '-week plan with 4-6 tasks a week, 30-60 minutes each. Start with the weakest and the unassessed skills. End with a full mock interview.',
+        'LEVELS SUGGESTED BY THE RESUME AND ALL ANSWERS: ' + (ownSkills().filter((l) => l.level != null).map((l) => l.name + ': ' + l.level).join('; ') || 'none'),
+        'RESUME GAPS: ' + ((state.profile && state.profile.gaps) || []).join('; '),
+        'MISSING FOR THIS TARGET: ' + ((((state.gaps || []).find((x) => x.target_id === j.targetId) || { data: {} }).data.skills || []).filter((x) => x.have !== 'strong').map((x) => x.skill).join('; ') || 'no gap report'),
+        'SHORTLISTED OPENINGS ALSO ASK FOR: ' + (shortlistNeeds().join('; ') || 'none'),
+        state.user.aspiration ? 'CAREER GOAL: ' + state.user.aspiration : '', '',
+        'Write a ' + weeks + '-week plan with 4-6 tasks a week, 30-60 minutes each. Start with the weakest and the unassessed skills. End with a full mock interview. Spend no time on skills that are already strong.',
+        'Mix the kinds of task to suit this profession: ' + TASK_KINDS.join(', ') + '. Each task says exactly what to produce. Name a certification only if it exists and employers in this field ask for it.',
         'Copy "skill" exactly from the skill list, or use an empty string. Write titles and tasks in ' + writeIn(state.langs.learning) + '.',
-        'Return JSON: {"weeks":[{"title":"...","tasks":[{"text":"...","skill":"...","kind":"learn|practise|review"}]}]}'].join('\n') },
+        'Return JSON: {"weeks":[{"title":"...","tasks":[{"text":"...","skill":"...","kind":"..."}]}]}'].join('\n') },
     ], { maxTokens: 2500, temperature: 0.4, schemaName: 'plan', schema: PLAN_SCHEMA });
-    const list = (Array.isArray(p.weeks) ? p.weeks : []).map((w) => ({ title: String(w.title || ''), tasks: (w.tasks || []).map((t) => ({ text: String(t.text || ''), skill: String(t.skill || ''), kind: String(t.kind || 'learn'), done: false })).filter((t) => t.text) })).filter((w) => w.tasks.length);
+    const list = (Array.isArray(p.weeks) ? p.weeks : []).map((w) => ({ title: String(w.title || ''), tasks: (w.tasks || []).map((t) => ({ text: String(t.text || ''), skill: String(t.skill || ''), kind: TASK_KINDS.includes(t.kind) ? t.kind : 'concept', done: false })).filter((t) => t.text) })).filter((w) => w.tasks.length);
     if (!list.length) throw new Error('The model did not return a plan. Try again.');
     await DB.put(Object.assign(structuredClone(j), { plan: { at: Date.now(), weeks: list } }));
     renderPlatform();
@@ -206,7 +214,8 @@ function planHtml(j) {
   const done = tasks.filter((t) => t.done).length;
   return `<div class="card"><div class="cardhead"><h3>Weekly plan</h3>${tasks.length ? `<span class="muted small">${done} of ${tasks.length} done</span>` : ''}</div>
     ${tasks.length ? `<progress max="${tasks.length}" value="${done}" aria-label="Plan completed"></progress>` : '<p class="muted small">Puts your weakest skills first and ends with a full mock interview.</p>'}
-    ${j.plan ? j.plan.weeks.map((w, wi) => `<h4>Week ${wi + 1}: ${esc(w.title)}</h4><ul class="tasks">${w.tasks.map((t, ti) => `<li><label class="check"><input type="checkbox" data-task="${esc(j.id)}:${wi}:${ti}"${t.done ? ' checked' : ''}><span>${esc(t.text)}${t.skill ? ` <span class="tag">${esc(t.skill)}</span>` : ''}</span></label></li>`).join('')}</ul>`).join('') : ''}
+    ${tasks.some((t) => t.kind === 'certification') ? '<p class="small muted">Check on its official site that a certification still exists before you pay for it.</p>' : ''}
+    ${j.plan ? j.plan.weeks.map((w, wi) => `<h4>Week ${wi + 1}: ${esc(w.title)}</h4><ul class="tasks">${w.tasks.map((t, ti) => `<li><label class="check"><input type="checkbox" data-task="${esc(j.id)}:${wi}:${ti}"${t.done ? ' checked' : ''}><span><b class="kind">${esc(t.kind)}</b> ${esc(t.text)}${t.skill ? ` <span class="tag">${esc(t.skill)}</span>` : ''}</span></label></li>`).join('')}</ul>`).join('') : ''}
     <div class="row"><select id="plan-weeks" aria-label="Plan length" class="auto"><option value="1">1 week</option><option value="2" selected>2 weeks</option><option value="4">4 weeks</option></select><button class="btn ghost" data-act="make-plan" data-id="${esc(j.id)}">${j.plan ? 'Write a new plan' : 'Write my plan'}</button></div></div>`;
 }
 async function toggleTask(ref, on) {
@@ -220,10 +229,17 @@ async function toggleTask(ref, on) {
 
 /* ---------------- skill intelligence ---------------- */
 function skillRows(levels, j) {
+  // skills from the resume that carry over to a skill this job needs
+  const mine = j ? ((state.profile && state.profile.skillset) || []) : [];
+  const carry = (l) => {
+    const k = j && (j.skills.find((x) => x.name === l.name) || {}).related || [];
+    const from = mine.filter((m) => !Career.sameSkill(m.name, l.name) && (k.some((r) => Career.sameSkill(r, m.name)) || (m.related || []).some((r) => Career.sameSkill(r, l.name)))).map((m) => m.name);
+    return from.length ? ' Your ' + esc(from.join(', ')) + ' carries over.' : '';
+  };
   return `<ul class="skillrows">${levels.map((l) => `<li>
     <div class="skilltop"><strong>${esc(l.name)}</strong><span>${l.level == null ? '<span class="muted small">Not assessed</span>' : `<b>${l.level}</b>`}${l.trend ? `<span class="trend ${l.trend > 0 ? 'up' : 'down'}">${l.trend > 0 ? '▲ up ' : '▼ down '}${Math.abs(l.trend)}</span>` : ''}</span></div>
     <span class="bar" role="meter" aria-label="${esc(l.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${l.level || 0}"><i style="width:${l.level || 0}%"></i></span>
-    ${j ? `<p class="small muted">${l.attempts ? l.attempts + (l.attempts === 1 ? ' answer' : ' answers') + ', ' + l.accuracy + '% scored 70 or more. Last on ' + fmtDate(l.lastAt) + '.' : 'Covers ' + esc(l.subskills.join(', ')) + '.'}${l.weak.length ? ' Weak in ' + esc(l.weak.map((w) => w.name).join(', ')) + '.' : ''}</p>
+    ${j ? `<p class="small muted">${l.attempts ? l.attempts + (l.attempts === 1 ? ' answer' : ' answers') + ', ' + l.accuracy + '% scored 70 or more. Last on ' + fmtDate(l.lastAt) + '.' : 'Covers ' + esc(l.subskills.join(', ')) + '.'}${carry(l)}${l.weak.length ? ' Weak in ' + esc(l.weak.map((w) => w.name).join(', ')) + '.' : ''}</p>
     <div class="row"><button class="btn ghost" data-act="skill-check" data-id="${esc(j.id)}" data-skill="${esc(l.name)}">Skill check</button><button class="btn ghost" data-act="learn-skill" data-id="${esc(j.id)}" data-skill="${esc(l.name)}">Learn</button></div>` : ''}
   </li>`).join('')}</ul>`;
 }
@@ -233,10 +249,11 @@ function renderSkills() {
   const el = $('#skills-area');
   if (!el) return;
   const j = pickJourney();
-  if (!j) { el.innerHTML = '<div class="card empty"><h3>Nothing proven yet</h3><p class="muted">Pick a company first. Then every answer you give counts towards a skill that job asks for.</p><button class="btn primary" data-act="go" data-tab="targets">Add a target company</button></div>'; return; }
+  if (!j) { el.innerHTML = `<div class="cols"><div>${mySkillsHtml()}</div><div>${taskHtml()}<div class="card empty"><h3>See what one company needs</h3><p class="muted">Add a target and build its plan. You then get that job’s own skill list and a readiness score.</p><button class="btn ghost" data-act="go" data-tab="targets">Add a target company</button></div></div></div>`; return; }
   const r = readyFor(j);
-  el.innerHTML = `<div class="filterrow"><label for="skills-journey">Interview plan</label><select id="skills-journey">${journeyOptions(j.id)}</select></div>
-    <div class="cols"><div class="card"><h3>Skill levels</h3><p class="small muted">Built from your scored answers and skill checks. Last week counts more than last month.</p>${skillRows(r.levels, j)}</div>
+  el.innerHTML = `<div class="cols"><div>${mySkillsHtml()}</div><div>${taskHtml()}</div></div>
+    <h2>What one job needs</h2><div class="filterrow"><label for="skills-journey">Interview plan</label><select id="skills-journey">${journeyOptions(j.id)}</select></div>
+    <div class="cols"><div class="card"><h3>Skill levels</h3><p class="small muted">Built only from your scored answers, skill checks and assessments for this plan. Last week counts more than last month.</p>${skillRows(r.levels, j)}</div>
     <div><div class="card jhead">${scoreRing(r.score)}<div><h3>Readiness</h3><p class="muted small">${esc(Progress.label(r.score))}</p></div></div>
     ${r.parts.length ? `<div class="card"><h3>Why this score</h3>${partsHtml(r)}</div>` : ''}
     <div class="card"><h3>Do this next</h3>${recsHtml(j, r)}</div></div></div>`;
@@ -318,7 +335,7 @@ async function makeLesson() {
 }
 function learnSkill(journeyId, skill) {
   const j = journeyById(journeyId), l = j && readyFor(j).levels.find((x) => x.name === skill);
-  ui.learn = { topic: skill + (l && l.weak[0] ? ': ' + l.weak[0].name : ''), journeyId };
+  ui.learn = { topic: skill + (l && l.weak[0] ? ': ' + l.weak[0].name : ''), journeyId: journeyId || '' };
   renderStudio(); showTab('studio');
   $('#l-topic').focus();
 }
@@ -594,7 +611,7 @@ const PLATFORM_ACTS = {
   'start-round': (d) => startRound(d.id, d.round),
   'make-plan': (d) => makePlan(d.id),
   'skills-of': (d) => { ui.skillsOf = d.id; renderSkills(); showTab('skills'); },
-  'skill-check': (d) => { ui.skillsOf = d.id; renderSkills(); showTab('skills'); startQuiz(null, d.skill, d.id); },
+  'skill-check': (d) => { if (d.id) ui.skillsOf = d.id; renderSkills(); showTab('skills'); startQuiz(null, d.skill, d.id); },
   'learn-skill': (d) => learnSkill(d.id, d.skill),
   'make-lesson': makeLesson,
   'listen': (d) => listenLesson(d.id),
@@ -611,7 +628,6 @@ const PLATFORM_ACTS = {
   'load-models': loadCatalogue,
   'mic-pause': togglePause,
   'stt-retry': retryClips,
-  'follow-up': answerFollowUp,
   'write-report': writeReport,
   'end-session': () => {
     const s = state.practice;
@@ -639,6 +655,7 @@ function onPlatformChange(t) {
   else if (t.dataset.langTask) { state.langs[t.dataset.langTask] = t.value; save(); renderMode(); }
   else if ('modeSelect' in t.dataset) { state.mode = t.value; save(); renderMode(); }
   else if (t.dataset.story) { const [id, k] = t.dataset.story.split(':'); const s = structuredClone(DB.get('story:' + id)); s[k] = t.value; DB.put(s).catch(fail); }
+  else if (t.id === 'round-minutes') { state.practiceDraft.minutes = Number(t.value); save(); }
   else if (t.id === 'skills-journey') { ui.skillsOf = t.value; renderSkills(); }
   else if (t.id === 'history-journey') { ui.historyOf = t.value; renderHistory(); }
   else if (t.id === 'sel-pace') { state.pace = Number(t.value) || 1; save(); }

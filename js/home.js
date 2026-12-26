@@ -9,6 +9,9 @@
    ============================================================ */
 const ACCOUNT_KEY = 'interviewprep.account';
 const OWNER_KEY = 'interviewprep.owner';
+/* The shared test account. Everyone may know this password. Its Sarvam key stays on the server (server/demo.js). */
+const DEMO = { email: 'demo@example.com', password: 'demo-1234' };
+const isDemo = () => !!(getAccount() || {}).demo;
 
 function getAccount() {
   try { return JSON.parse(localStorage.getItem(ACCOUNT_KEY) || 'null') || null; } catch (e) { return null; }
@@ -20,6 +23,7 @@ function setAccount(a) {
 /* Each account has its own data in this browser. Data from before sign-in existed goes to the
    first account that signs in here, so nobody loses it. '' means the original storage names. */
 function accountSpace(email) {
+  if (email === DEMO.email) return ':' + email;           // the test account never takes over older data
   const owner = localStorage.getItem(OWNER_KEY);
   if (!owner) localStorage.setItem(OWNER_KEY, email);
   return !owner || owner === email ? '' : ':' + email;
@@ -47,13 +51,17 @@ let authMode = 'signup';
 function setAuthMode(mode) {
   authMode = mode;
   const up = mode === 'signup';
-  $('#auth-title').textContent = up ? 'Create your account' : 'Welcome back';
+  $('#auth-title').textContent = up ? 'Create your account' : localStorage.getItem(OWNER_KEY) ? 'Welcome back' : 'Sign in';
   $('#auth-submit').textContent = up ? 'Create account' : 'Sign in';
   $('#auth-hint').hidden = !up;
   $('#auth-password').autocomplete = up ? 'new-password' : 'current-password';
+  $('#auth-demo').hidden = up;
+  if (up && $('#auth-email').value === DEMO.email) { $('#auth-email').value = ''; $('#auth-password').value = ''; }
   $('#auth-switch').textContent = up ? 'I already have an account' : 'Create a new account';
   setErr('auth-err', '');
 }
+
+function fillDemo() { $('#auth-email').value = DEMO.email; $('#auth-password').value = DEMO.password; setErr('auth-err', ''); }
 
 async function submitAuth(e) {
   e.preventDefault();
@@ -67,7 +75,7 @@ async function submitAuth(e) {
   setBusy(up ? 'Creating your account…' : 'Signing in…');
   try {
     const r = await accountApi(up ? 'signup' : 'login', { body: { email, password } });
-    setAccount({ token: r.token, email: r.email });
+    setAccount({ token: r.token, email: r.email, demo: !!r.demo });
     location.reload();          // starts the app on this account's own data
   } catch (err) {
     setErr('auth-err', err.message || String(err));
@@ -79,7 +87,8 @@ function openGate(message) {
   document.body.classList.add('gated');
   $$('.panel').forEach((p) => { p.hidden = true; });
   $('#gate').hidden = false;
-  setAuthMode(localStorage.getItem(OWNER_KEY) ? 'login' : 'signup');
+  setAuthMode('login');
+  if (!localStorage.getItem(OWNER_KEY)) fillDemo();
   if (message) setErr('auth-err', message);
 }
 
@@ -106,6 +115,7 @@ async function loadAccountKey() {
 
 /* Saves the key on the account; '' removes it. Returns false when only this browser has the change. */
 async function storeAccountKey(apiKey) {
+  if (isDemo()) return true;
   try { await accountApi('key', { body: { apiKey } }); return true; }
   catch (e) {
     setErr('key-err', (apiKey ? 'The key works in this browser but was not saved to your account. ' : 'The key is still saved on your account. ') + (e.message || e));
@@ -137,6 +147,7 @@ async function accountUpload() {
         d.data.guardLog = [];
         if (d.data.user) { d.data.user.name = ''; d.data.user.currentPackage = ''; }
       }
+      if (d._id.startsWith('resume:')) d.text = scrubPii(d.text || '');
       return d;
     });
     const r = await accountApi('save', { body: { docs } });
@@ -163,6 +174,11 @@ async function accountDownload() {
 
 function renderAccount() {
   const acct = getAccount();
+  if (acct && acct.demo) {
+    $('#account-body').innerHTML = `<p class="small">Signed in with the <strong>shared test account</strong>. What you do stays in this browser. Create your own account to save a copy.</p>
+      <div class="row"><button class="btn ghost" data-act="acct-signout">Sign out</button></div>`;
+    return;
+  }
   $('#account-body').innerHTML = acct ? `
     <p class="small">Signed in as <strong>${esc(acct.email)}</strong></p>
     <div class="row">
@@ -191,7 +207,7 @@ function renderAbout() {
         : u.role ? 'Practising for ' + u.role + '.' : 'Tell us who is preparing, and for what.';
   const el = $('#home-about');
   if (u.savedAt && !ui.editAbout) {
-    const facts = [u.role, u.level, u.city, u.date && 'Interview on ' + fmtDate(new Date(u.date + 'T00:00').getTime())].filter(Boolean);
+    const facts = [u.role, u.level, u.city, u.mode !== 'Any' && u.mode, u.industry, u.date && 'Interview on ' + fmtDate(new Date(u.date + 'T00:00').getTime())].filter(Boolean);
     el.innerHTML = `<div class="cardhead"><h3>About you</h3><button class="btn ghost" data-act="edit-about">Edit</button></div>
       <p>${facts.length ? facts.map(esc).join(' · ') : '<span class="muted">Nothing filled in yet.</span>'}</p>`;
     return;
@@ -203,20 +219,23 @@ function renderAbout() {
       <div><label for="u-role">Job you want</label><input id="u-role" maxlength="80" placeholder="Any job title" value="${esc(u.role)}"></div>
       <div><label for="u-level">Experience</label><select id="u-level">${Array.from($('#t-level').options).map((o) => `<option${o.value === u.level ? ' selected' : ''}>${esc(o.value)}</option>`).join('')}</select></div>
       <div><label for="u-city">City</label><input id="u-city" maxlength="60" placeholder="e.g. Pune or Remote" value="${esc(u.city)}"></div>
+      <div><label for="u-mode">Work mode</label><select id="u-mode">${Career.MODES.map((m) => `<option${m === u.mode ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
+      <div><label for="u-industry">Industry (optional)</label><input id="u-industry" maxlength="60" placeholder="e.g. Healthcare" value="${esc(u.industry)}"></div>
       <div><label for="u-date">Interview date (if you have one)</label><input id="u-date" type="date" value="${esc(u.date)}"></div>
       <div><label for="u-lang">Language to practise in</label><select id="u-lang">${langOptions(Sarvam.LANG_SUPPORT.chat, state.language)}</select></div>
-    </div><div class="row"><button class="btn primary" type="submit">Save</button></div></form>`;
+    </div><label for="u-aspiration">Where do you want to be in a few years? (optional)</label><input id="u-aspiration" maxlength="160" placeholder="e.g. Lead a small team" value="${esc(u.aspiration)}">
+    <div class="row"><button class="btn primary" type="submit">Save</button></div></form>`;
 }
 
 function saveAbout(e) {
   e.preventDefault();
   const v = (k) => $('#u-' + k).value.trim();
   const old = state.user;
-  state.user = { ...old, name: v('name'), role: v('role'), level: v('level'), city: v('city'), date: v('date'), savedAt: Date.now() };
+  state.user = { ...old, name: v('name'), role: v('role'), level: v('level'), city: v('city'), date: v('date'), mode: v('mode'), industry: v('industry'), aspiration: v('aspiration'), savedAt: Date.now() };
   if (v('lang') !== state.language) { state.language = v('lang'); state.langs = langsFrom(state.language, state.langs); }
   if (!state.practiceDraft.role || state.practiceDraft.role === old.role) state.practiceDraft.role = state.user.role;
   ui.editAbout = false;
-  save(); render(); prefillTarget();
+  rescoreJobs(); save(); render(); prefillTarget();
   toast('Saved.');
 }
 

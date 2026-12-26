@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f1efed">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=72">
+<link rel="stylesheet" href="styles.css?v=73">
 </head>
 <body class="gated">
 
@@ -78,12 +78,13 @@
         <label for="auth-password">Password</label>
         <input id="auth-password" type="password" autocomplete="new-password" required>
         <p class="muted small" id="auth-hint">At least 8 characters. There is no password reset yet, so keep it somewhere safe.</p>
+        <p class="small" id="auth-demo" hidden>Only looking? <button class="linkbtn" type="button" data-act="fill-demo">Fill in the test account</button> and press Sign in. No email or key needed. Everyone shares it, so do not use your real resume with it.</p>
         <p class="err" id="auth-err" hidden></p>
         <div class="row"><button class="btn primary" id="auth-submit" type="submit">Create account</button><button class="btn ghost" type="button" id="auth-switch" data-act="auth-switch">I already have an account</button></div>
       </form>
       <ul class="inside">
         <li><span class="num" aria-hidden="true">1</span><span><b>A plan for each company</b><span>Its own rounds, its own skills, its own score.</span></span></li>
-        <li><span class="num" aria-hidden="true">2</span><span><b>Your answer, repaired in front of you</b><span>Watch each weak phrase get replaced by a stronger one.</span></span></li>
+        <li><span class="num" aria-hidden="true">2</span><span><b>An interviewer who listens</b><span>The next question depends on what you just said.</span></span></li>
         <li><span class="num" aria-hidden="true">3</span><span><b>Openings read against your resume</b><span>With the reason each one fits, and what is missing.</span></span></li>
         <li><span class="num" aria-hidden="true">4</span><span><b>Your contact details stay home</b><span>Name, phone and address are cut from text before the AI sees it.</span></span></li>
       </ul>
@@ -111,15 +112,17 @@
     <header class="pagehead"><h1>Who is hiring</h1><p>Live openings, with the closest match to your resume at the top.</p></header>
     <div class="card">
       <h2>Live openings for you</h2>
-      <p class="muted">We search the job sites below, then Sarvam 105B reads the closest openings against your resume. The fit score is an AI estimate, and listings go stale, so check the employer’s own page before you apply.</p>
+      <p class="muted">We search the job sites below, then Sarvam 105B reads the closest openings against your resume. The match score is an estimate, and listings go stale, so check the employer’s own page before you apply.</p>
       <div class="row">
         <button class="btn primary" data-act="find-jobs">Find jobs matching my resume</button>
       </div>
       <p class="err" id="jobs-err" hidden></p>
       <p class="muted small" id="jobs-meta"></p>
       <ul class="sources" id="jobs-sources"></ul>
+      <div id="jobs-weights"></div>
       <div class="chips" id="jobs-chips"></div>
     </div>
+    <div class="card" id="jobs-shortlist" hidden></div>
     <div class="card" id="jobs-links" hidden></div>
     <div id="jobs-list"></div>
   </section>
@@ -139,8 +142,10 @@
       <div class="row">
         <button class="btn primary" data-act="analyse">Analyse resume</button>
         <button class="btn ghost" data-act="clear-resume">Clear</button>
+        <button class="btn ghost" id="sample-resume" data-act="sample-resume" hidden>Use a sample resume</button>
       </div>
       <p class="err" id="resume-err" hidden></p>
+      <details class="more" id="resume-versions" hidden></details>
     </div>
     <div class="card">
       <h2>Your details and target</h2>
@@ -182,6 +187,7 @@
     </div>
     </div>
     <div>
+      <div class="card" id="ats-card" hidden></div>
       <div class="card" id="profile-card" hidden></div>
       <div id="targets-list"></div>
       <div id="quiz-area"></div>
@@ -205,7 +211,7 @@
     <div id="practice-setup">
       <div class="card">
         <h2>Quick warm-up</h2>
-        <p class="muted">A few questions for any job title. It goes in your history and leaves your company scores alone.</p>
+        <p class="muted">A short interview for any job title. It updates your own skill levels and leaves your company scores alone.</p>
         <label for="p-role">Target role</label>
         <input id="p-role" placeholder="Any job title">
         <label for="p-company">Company (optional)</label>
@@ -219,12 +225,17 @@
           <option value="Technical">Technical</option>
           <option value="Mixed">Mixed</option>
         </select>
-        <label for="p-count">Number of questions</label>
-        <select id="p-count">
-          <option value="3">3</option>
-          <option value="5" selected>5</option>
-          <option value="7">7</option>
+        <label for="p-minutes">How long do you have?</label>
+        <select id="p-minutes">
+          <option value="5">5 minutes</option>
+          <option value="10">10 minutes</option>
+          <option value="15" selected>15 minutes</option>
+          <option value="20">20 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="45">45 minutes</option>
+          <option value="60">60 minutes</option>
         </select>
+        <p class="muted small">The interviewer decides what to ask. It listens to each answer, then follows up on it or moves to something else.</p>
         <label for="p-mode">Language mode</label>
         <select id="p-mode" data-mode-select></select>
         <p class="muted small" data-mode-note></p>
@@ -263,7 +274,7 @@
   </section>
 
   <section class="panel" id="tab-skills" data-panel="skills" hidden>
-    <header class="pagehead"><h1>What your answers prove</h1><p>The skills this job needs, scored only on what you have said here.</p></header>
+    <header class="pagehead"><h1>What you can do, and how we know</h1><p>Your resume starts the list. What you say and solve here moves it.</p></header>
     <div id="skill-quiz"></div>
     <div id="skills-area"></div>
   </section>
@@ -288,7 +299,8 @@
     <header class="pagehead"><h1>Settings</h1><p>Your key, your languages, your interviewer’s voice.</p></header>
     <div class="card">
       <h2>Sarvam API key</h2>
-      <label for="api-key">Your key</label>
+      <p id="key-demo" hidden>The test account uses a Sarvam key that stays on our server. All visitors share it, so it has a daily limit. Your text, answers and recordings pass through our server on the way to Sarvam. We do not store them there. To use your own key, sign out and create an account.</p>
+      <div id="key-own"><label for="api-key">Your key</label>
       <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…">
       <p class="muted small">This site uses your own Sarvam API key. Create one at <a href="https://dashboard.sarvam.ai" target="_blank" rel="noopener">dashboard.sarvam.ai</a> → API keys, then paste it here. It is saved in this browser and, encrypted, on your account, so you enter it once. It is used only for your own requests to Sarvam. On a shared device, remove it when you finish.</p>
       <div class="row">
@@ -298,7 +310,7 @@
       </div>
       <p class="err" id="key-err" hidden></p>
       <p class="small ok" id="key-ok" hidden></p>
-
+      </div>
     </div>
     <div class="card"><h2>Language and voice</h2>
       <label for="sel-lang">My language (sets everything below)</label>
@@ -352,20 +364,19 @@
 
 <noscript><p class="card">This site needs JavaScript enabled.</p></noscript>
 
-<script src="https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js"></script>
-<script src="db.js?v=72"></script>
-<script src="js/sarvam.js?v=72"></script>
-<script src="js/guard.js?v=72"></script>
-<script src="js/integrations.js?v=72"></script>
-<script src="js/roles.js?v=72"></script>
-<script src="js/companies.js?v=72"></script>
-<script src="js/progress.js?v=72"></script>
-<script src="js/interview.js?v=72"></script>
-<script src="js/bridge.js?v=72"></script>
-<script src="js/motion.js?v=72"></script>
-<script src="js/voice.js?v=72"></script>
-<script src="js/platform.js?v=72"></script>
-<script src="js/home.js?v=72"></script>
-<script src="app.js?v=72"></script>
+<script src="db.js?v=73"></script>
+<script src="js/sarvam.js?v=73"></script>
+<script src="js/guard.js?v=73"></script>
+<script src="js/integrations.js?v=73"></script>
+<script src="js/career.js?v=73"></script>
+<script src="js/roles.js?v=73"></script>
+<script src="js/companies.js?v=73"></script>
+<script src="js/progress.js?v=73"></script>
+<script src="js/interview.js?v=73"></script>
+<script src="js/voice.js?v=73"></script>
+<script src="js/platform.js?v=73"></script>
+<script src="js/growth.js?v=73"></script>
+<script src="js/home.js?v=73"></script>
+<script src="app.js?v=73"></script>
 </body>
 </html>

@@ -180,8 +180,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     });
     await shot('06-feedback');
 
-    // 6) animated explainer (only offered for a weak answer; force the button if the model was generous)
-    await step('Animated explainer for the topic', async () => {
+    // 6) explainer (only offered for a weak answer; force the button if the model was generous)
+    await step('Explainer for the topic', async () => {
       const hasBtn = await page.$('[data-act="explain"]');
       if (!hasBtn) return { skipped: 'answer was not weak (score ' + feedback.score + ') — explain button not offered' };
       await page.$eval('[data-act="explain"]', (e) => e.scrollIntoView({ block: 'center' }));
@@ -190,7 +190,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await page.waitForSelector('#practice-session .explainer', { timeout: 300000 });
       const topic = await page.$eval('#practice-session .explainer h3', (e) => e.textContent);
       const pts = await page.$$eval('#practice-session .exp-points li', (els) => els.length);
-      await sleep(2800);
       await shot('07-explainer');
       return { topic, points: pts };
     });

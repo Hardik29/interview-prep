@@ -18,7 +18,7 @@ const SDK_URL = 'https://cdn.jsdelivr.net/npm/@sarvam/voice-agents-sdk@0.0.42/br
 /* live = { engine, profile, journeyId, role, company, lang, turns: [{who, text}], status, error, startedAt } */
 let live = null;
 let agentClient = null;
-const agentReady = () => !!(state.voiceAgent.org && state.voiceAgent.workspace && state.voiceAgent.app);
+const agentReady = () => !isDemo() && !!(state.voiceAgent.org && state.voiceAgent.workspace && state.voiceAgent.app);
 
 function livePrompt(l) {
   const ctx = sessionContext(l);
@@ -190,11 +190,10 @@ async function endLive() {
       else { s.questions.push({ q: q || '(opening)', type: 'live' }); s.answers.push({ qIndex: s.questions.length - 1, text: t.text, at: now }); }
     });
     await storeSession(s);
-    const j = l.journeyId ? journeyById(l.journeyId) : null;
-    if (j) {
+    {
       for (const k of (Array.isArray(p.skills) ? p.skills : [])) {
-        const sk = j.skills.find((x) => Progress.key(x.name) === Progress.key(k.skill));
-        if (sk) await addEvidence({ at: now, journeyId: j.id, skill: sk.name, subskill: '', score: ten(k.score) * 10, source: 'interview', roundId: 'live', sessionId: s.id });
+        const sk = ctx.list.find((x) => Career.sameSkill(x.name, k.skill));
+        if (sk) await addEvidence({ at: now, journeyId: l.journeyId || null, skill: sk.name, subskill: '', score: ten(k.score) * 10, source: 'interview', roundId: 'live', sessionId: s.id });
       }
     }
     live = null; ui.openSession = s.id;

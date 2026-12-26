@@ -52,7 +52,7 @@ const DEFAULTS = {
   targets: [],
   gaps: [],
   practice: null,
-  practiceDraft: { role: '', company: '', jd: '', round: 'Mixed', count: 5 },
+  practiceDraft: { role: '', company: '', jd: '', round: 'Mixed', minutes: 15 },
   // one language per task; Settings can change them together or separately
   langs: { question: 'en-IN', recognition: 'en-IN', voice: 'en-IN', translation: 'hi-IN', feedback: 'en-IN', learning: 'en-IN' },
   mode: 'native',
@@ -61,7 +61,9 @@ const DEFAULTS = {
   voiceAgent: { org: '', workspace: '', app: '' },
   sarvamLog: {},
   prismStats: { n: 0, close: 0 },
-  user: { name: '', role: '', level: '', city: '', date: '', currentPackage: '', savedAt: 0 },
+  jobWeights: null,    // null: the standard weights in js/career.js
+  task: null,          // the practical assessment on screen
+  user: { name: '', role: '', level: '', city: '', date: '', currentPackage: '', mode: 'Any', industry: '', aspiration: '', savedAt: 0 },
   guardLog: [],        // what the personal-data guard removed: kind and a masked sample, never the value
 };
 
@@ -128,7 +130,8 @@ function readState() {
     if (dbReady) saved = DB.kvGet('state', null);
     else { const raw = localStorage.getItem(STORE_KEY + space); if (raw) saved = JSON.parse(raw); }
   } catch (e) { saved = null; }
-  const apiKey = localStorage.getItem(API_KEY_STORE + space) || (saved && saved.apiKey) || '';
+  // the test account has no key in the browser: 'demo' only says that calls can be made
+  const apiKey = isDemo() ? 'demo' : localStorage.getItem(API_KEY_STORE + space) || (saved && saved.apiKey) || '';
   const out = Object.assign(base, saved || {}, { apiKey });
   out.practiceDraft = Object.assign(base.practiceDraft, (saved && saved.practiceDraft) || {});
   out.user = Object.assign(base.user, (saved && saved.user) || {});
@@ -175,6 +178,7 @@ async function flushSave() {
 Sarvam.configure({
   getKey: () => state.apiKey,
   getChatModel: () => state.chatModel,
+  viaServer: () => isDemo(),
   proxyHeaders: () => ({ Authorization: 'Bearer ' + ((getAccount() || {}).token || '') }),
   guard: (text, product) => { const r = Guard.redact(text, { names: guardNames() }); noteRemoved(r.hits, product); return r.text; },
   onResult: (product, ok, detail) => {
@@ -316,37 +320,13 @@ async function analyseResume() {
   readResumeFacts(text);
   setBusy('Reading your resume…');
   try {
-    const sys = 'You are a careful recruiter and career coach. Reply with valid JSON only — no prose, no markdown fences.';
-    const user = [
-      'Read this resume and summarise the candidate in a form a job-search app can use.',
-      '',
-      'RESUME:',
-      scrubPii(text).slice(0, 8000),
-      '',
-      'Return JSON with exactly these keys:',
-      '{"headline": "one short line describing the candidate",',
-      ' "yearsExperience": number,',
-      ' "roles": ["up to 4 job titles this candidate should apply for"],',
-      ' "skills": ["up to 15 concrete skills found in the resume"],',
-      ' "strengths": ["3 short lines"],',
-      ' "gaps": ["3 short lines on what is missing or weak for those roles"],',
-      ' "queries": ["3 short job-search keyword phrases, e.g. data analyst"]}',
-    ].join('\n');
-    const raw = await sarvamChat([{ role: 'system', content: sys }, { role: 'user', content: user }], { maxTokens: 1200, temperature: 0.3 });
-    const p = parseJsonReply(raw);
-    state.profile = {
-      headline: String(p.headline || ''),
-      yearsExperience: Number(p.yearsExperience) || 0,
-      roles: asStrArr(p.roles),
-      skills: asStrArr(p.skills),
-      strengths: asStrArr(p.strengths),
-      gaps: asStrArr(p.gaps),
-      queries: asStrArr(p.queries),
-    };
+    const raw = await Sarvam.chatJson(resumePrompt(text), { maxTokens: 3000, temperature: 0.2, schemaName: 'resume', schema: RESUME_SCHEMA });
+    state.profile = cleanProfile(raw);
+    if (!state.user.industry && state.profile.industry) state.user.industry = state.profile.industry;
     setErr('jobs-err', '');
     save();
-    renderResume(); renderHome(); renderPractice(); renderJobs(); prefillTarget();
-    toast('Resume analysed.');
+    renderResume(); renderHome(); renderPractice(); renderJobs(); renderPlatform(); prefillTarget();
+    toast('Resume analysed. Your skills are filled in.');
   } catch (e) {
     setErr('resume-err', e.message || String(e));
   } finally {
@@ -390,8 +370,8 @@ async function fetchArbeitnow() {
   }));
 }
 
-async function fetchRemotive() {
-  const data = await getJson('https://remotive.com/api/remote-jobs?limit=50');
+async function fetchRemotive(query) {
+  const data = await getJson('https://remotive.com/api/remote-jobs?limit=50' + (query ? '&search=' + encodeURIComponent(query) : ''));
   return (data.jobs || []).map((j) => ({
     id: 'rem-' + j.id,
     source: 'Remotive',
@@ -458,7 +438,7 @@ function rankJobs(jobs, keywords) {
       if (/india|bengaluru|bangalore|hyderabad|pune|chennai|mumbai|noida|gurugram|delhi|remote|worldwide|anywhere|apac|asia/.test(loc)) score += 3;
       else if (loc.trim()) score -= 2;   // a country we cannot hire from
       const yrs = Number((state.profile && state.profile.yearsExperience) || 0);
-      if (yrs && yrs < 5 && /\b(senior|sr\.?|staff|principal|manager|director|head|lead)\b/i.test(j.title || '')) score -= 4;
+      if (Career.tooSenior(j.title, yrs, keywords)) score -= 4;
       const txt = ((j.title || '') + ' ' + (j.desc || '').slice(0, 400)).toLowerCase();
       const deHits = (txt.match(/\b(und|der|die|das|mit|für|wir|sie|ihre|bewerbung|stellenangebot|m\/w\/d|deutsch)\b/g) || []).length;
       if (deHits >= 2) score -= 6;   // German-language posting
@@ -479,32 +459,6 @@ async function fetchAdzuna(query, where) {
   return data.configured ? data.jobs.map((j) => Object.assign(j, { title: stripHtml(j.title), desc: stripHtml(j.desc) })) : null;
 }
 
-const FIT_SCHEMA = J.obj({ jobs: J.arr(J.obj({ n: J.num, fit: J.num, why: J.str, missing: J.str })) });
-/* Sarvam 105B reads the resume next to the best keyword matches and says how well each one fits. */
-async function judgeFit(jobs) {
-  const p = await Sarvam.chatJson([
-    { role: 'system', content: 'You are a careful recruiter in India. You judge fit from evidence, never from hope. ' + JSON_ONLY },
-    { role: 'user', content: [
-      'CANDIDATE RESUME:', resumeBlock(5000), '',
-      'EXPERIENCE: ' + (state.profile.yearsExperience || 0) + ' years. WANTS: ' + (state.user.role || (state.profile.roles || []).join(', ')) + (state.user.city ? ' in ' + state.user.city : ' in India') + '.', '',
-      'OPENINGS:',
-      ...jobs.map((j, i) => (i + 1) + '. ' + j.title + ' at ' + j.company + ' (' + (j.location || 'location not given') + (j.remote ? ', remote' : '') + '): ' + (j.desc || '').slice(0, 500)), '',
-      'Rate every opening. "fit" is 0-100: skills shown in the resume 60, right seniority 25, location the candidate can work from 15.',
-      '"why" is one short sentence that names the resume evidence. "missing" is the most important requirement the resume does not show, in 2-6 words, or an empty string. Never invent requirements or experience.',
-      'Write "why" and "missing" in ' + writeIn(state.langs.feedback) + '.',
-      'Return JSON: {"jobs":[{"n":1,"fit":0,"why":"","missing":""}]}',
-    ].join('\n') },
-  ], { maxTokens: 2500, temperature: 0.1, schemaName: 'fit', schema: FIT_SCHEMA });
-  let n = 0;
-  (Array.isArray(p.jobs) ? p.jobs : []).forEach((x) => {
-    const j = jobs[Number(x && x.n) - 1];
-    if (!j || !Number.isFinite(Number(x.fit))) return;
-    j.fit = Math.max(0, Math.min(100, Math.round(Number(x.fit)))); j.why = String(x.why || ''); j.missing = String(x.missing || '');
-    n += 1;
-  });
-  if (!n) throw new Error('The model did not rate the openings.');
-}
-
 async function findJobs() {
   if (!state.profile) { setErr('jobs-err', 'Analyse your resume first (Resume & target) so I know what to match.'); return; }
   setErr('jobs-err', '');
@@ -514,7 +468,7 @@ async function findJobs() {
   const sources = [
     ['Adzuna India', () => (query ? fetchAdzuna(query, city) : null)],
     ['Arbeitnow', fetchArbeitnow],
-    ['Remotive', fetchRemotive],
+    ['Remotive', () => fetchRemotive(query)],
     ['Jobicy', fetchJobicy],
   ];
   try {
@@ -538,10 +492,10 @@ async function findJobs() {
       setBusy('Sarvam is reading ' + Math.min(15, ranked.length) + ' openings against your resume…');
       try {
         await judgeFit(ranked.slice(0, 15));
-        ranked.sort((a, b) => (b.fit == null ? -1 : b.fit) - (a.fit == null ? -1 : a.fit) || b.score - a.score);
       } catch (e) { notes.push('Sorted by keywords only, because Sarvam could not rate the openings: ' + (e.message || e)); }
     }
     state.jobs = ranked;
+    rescoreJobs();
     state.jobsAt = Date.now();
     save();
     renderJobs(); renderHome();
@@ -570,285 +524,15 @@ function officialSearchLinks(role, location) {
   ];
 }
 
-/* ---------------- concept mini-sims (SVG + anime.js) ---------------- */
-function simHtml(kind, data) {
-  if (!kind || kind === 'none') return '';
-  const d = data && typeof data === 'object' ? data : {};
-  return `<div class="sim" data-sim="${esc(kind)}" data-data="${esc(JSON.stringify(d))}"><div class="sim-cap"></div><svg class="sim-svg" viewBox="0 0 320 150" role="img" aria-label="Animated concept"></svg></div>`;
-}
-
-const SIM_CAPS = {
-  watermark: [[0, 'Events on time — watermark at 220 has passed.'], [1500, 'A late event arrives; its timestamp is behind the watermark — dropped.']],
-  cache: [[0, 'Request 1 asks for a key the cache holds.'], [850, 'HIT: served from cache.'], [3100, 'Request 2 misses: read from the database, then fill the cache.']],
-};
-
-function playSim() {
-  const box = document.querySelector('.explainer .sim');
-  if (!box) return;
-  if (!window.anime) { box.remove(); return; }
-  const svg = box.querySelector('.sim-svg');
-  const cap = box.querySelector('.sim-cap');
-  const kind = box.dataset.sim;
-  let data = {};
-  try { data = JSON.parse(box.dataset.data || '{}') || {}; } catch (e) { data = {}; }
-  svg.setAttribute('viewBox', ['partitions', 'beforeafter'].includes(kind) ? '0 0 320 214' : '0 0 320 150');
-  if (SIM_CAPS[kind]) box.dataset.caps = JSON.stringify(SIM_CAPS[kind]);
-  try {
-    if (kind === 'partitions') simPartitions(svg, cap);
-    else if (kind === 'pipeline') simPipeline(svg, cap, data);
-    else if (kind === 'beforeafter') simBeforeAfter(svg, cap, data);
-    else if (kind === 'watermark') simWatermark(svg, cap);
-    else if (kind === 'cache') simCache(svg, cap, data);
-    else simSteps(svg, cap);
-  } catch (e) { console.warn('sim failed', e); }
-}
-
-function simPartitions(svg, cap) {
-  const P = [16, 88, 160, 232], PW = 56, TOP = 96, H = 60;
-  const dots = [];
-  for (let i = 0; i < 12; i++) dots.push({ x: 28 + (i % 6) * 46, y: 26 + Math.floor(i / 6) * 22 });
-  let s = '';
-  for (let i = 0; i < 4; i++) {
-    s += `<rect class="sim-part" x="${P[i]}" y="${TOP}" width="${PW}" height="${H}" rx="8"></rect>`;
-    s += `<rect class="sim-bar" x="${P[i] + 5}" y="${TOP + 5}" width="${PW - 10}" height="${H - 10}" rx="5"></rect>`;
-    s += `<text class="sim-plabel" x="${P[i] + PW / 2}" y="${TOP + H + 16}" text-anchor="middle">P${i + 1}</text>`;
-    s += `<text class="sim-count" x="${P[i] + PW / 2}" y="${TOP + H + 34}" text-anchor="middle">0</text>`;
-  }
-  s += '<text class="sim-hint" x="160" y="12" text-anchor="middle">salt: key → key_0 … key_3</text>';
-  dots.forEach((d, i) => { s += `<circle class="sim-dot" cx="${d.x}" cy="${d.y}" r="6"></circle>`; });
-  svg.innerHTML = s;
-
-  const dotEls = Array.from(svg.querySelectorAll('.sim-dot'));
-  const bars = Array.from(svg.querySelectorAll('.sim-bar'));
-  const counts = Array.from(svg.querySelectorAll('.sim-count'));
-  const hint = svg.querySelector('.sim-hint');
-  anime.set(bars, { scaleY: 0 });
-  anime.set(dotEls, { opacity: 0, scale: 0 });
-  anime.set(hint, { opacity: 0 });
-
-  const cx = P[0] + PW / 2, cy = TOP + H / 2;
-  const skew = dots.map((d, i) => ({ x: cx - d.x + ((i % 3) - 1) * 9, y: cy - d.y + (Math.floor(i / 3) % 3 - 1) * 9 }));
-  const spread = dots.map((d, i) => {
-    const p = i % 4;
-    return { x: (P[p] + PW / 2) - cx + ((Math.floor(i / 4) % 3) - 1) * 9, y: (Math.floor(i / 4) % 3 - 1) * 9 };
-  });
-  dotEls.forEach((el, i) => {
-    el.dataset.tx = String(i % 4 === 0 ? skew[i].x : skew[i].x + spread[i].x);
-    el.dataset.ty = String(i % 4 === 0 ? skew[i].y : skew[i].y + spread[i].y);
-  });
-  cap.textContent = 'Skewed: all 12 rows land in partition 1 — one task does everything.';
-
-  const tl = anime.timeline({ easing: 'easeInOutQuad' });
-  tl.add({ targets: dotEls, opacity: [0, 1], scale: [0, 1], translateX: (el, i) => skew[i].x, translateY: (el, i) => skew[i].y, duration: 950, delay: anime.stagger(40) }, 100);
-  tl.add({ targets: bars[0], scaleY: 1, duration: 450, easing: 'easeOutCubic', complete: () => { bars[0].classList.add('over'); counts[0].textContent = '12'; } }, 1150);
-  tl.add({ targets: bars[0], scaleY: [1, 1.08, 1], duration: 420, easing: 'easeInOutQuad' }, 1620);   // overload pulse
-  tl.add({ targets: hint, opacity: [0, 1], duration: 300 }, 1900);
-  tl.add({ targets: { v: 0 }, v: 1, duration: 1, complete: () => { cap.textContent = 'Salted: the rows spread across all 4 partitions — the work is balanced.'; } }, 2150);
-  const moving = dotEls.filter((el, i) => i % 4 !== 0);
-  tl.add({ targets: moving, translateX: (el) => Number(el.dataset.tx), translateY: (el) => Number(el.dataset.ty), duration: 700, delay: anime.stagger(40) }, 2150);
-  tl.add({ targets: bars.slice(1), scaleY: 0.25, duration: 450, easing: 'easeOutCubic' }, 2600);
-  tl.add({ targets: bars[0], scaleY: 0.25, duration: 450, easing: 'easeOutCubic', complete: () => { bars[0].classList.remove('over'); counts.forEach((c) => { c.textContent = '3'; }); } }, 2600);
-  tl.add({ targets: hint, opacity: [1, 0], duration: 300 }, 3100);
-}
-
-function simPipeline(svg, cap, data) {
-  const stages = (data && Array.isArray(data.stages) && data.stages.length >= 3)
-    ? data.stages.slice(0, 3).map((x) => String(x).slice(0, 24))
-    : ['Source', 'Transform', 'Store'];
-  const fit = (t) => (t.length > 11 ? ' textLength="80" lengthAdjust="spacingAndGlyphs"' : '');
-  svg.innerHTML = `
-    <rect class="sim-box" x="8" y="44" width="88" height="64" rx="10"></rect>
-    <text class="sim-t" x="52" y="80" text-anchor="middle"${fit(stages[0])}>${esc(stages[0])}</text>
-    <rect class="sim-box" x="116" y="44" width="88" height="64" rx="10"></rect>
-    <text class="sim-t" x="160" y="80" text-anchor="middle"${fit(stages[1])}>${esc(stages[1])}</text>
-    <rect class="sim-box" x="224" y="44" width="88" height="64" rx="10"></rect>
-    <text class="sim-t" x="268" y="80" text-anchor="middle"${fit(stages[2])}>${esc(stages[2])}</text>
-    <line class="sim-arrow" x1="96" y1="76" x2="116" y2="76"></line>
-    <line class="sim-arrow" x1="204" y1="76" x2="224" y2="76"></line>
-    <line class="sim-flow" x1="8" y1="124" x2="312" y2="124"></line>`;
-  for (let i = 0; i < 4; i++) {
-    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    c.setAttribute('cx', 20); c.setAttribute('cy', 124); c.setAttribute('r', 6); c.setAttribute('class', 'sim-dot');
-    svg.appendChild(c);
-  }
-  const dots = Array.from(svg.querySelectorAll('.sim-dot'));
-  anime.set(dots, { opacity: 0 });
-  cap.textContent = 'A pipeline: ' + stages.join(' → ');
-  anime({ targets: dots, opacity: [0, 1, 1, 0], translateX: [0, 280], duration: 1700, easing: 'linear', delay: anime.stagger(380), loop: true });
-  const mid = svg.querySelectorAll('.sim-box')[1];
-  anime({ targets: mid, scale: [1, 1.05, 1], duration: 1200, easing: 'easeInOutQuad', loop: true, delay: 700 });
-}
-
-function simBeforeAfter(svg, cap, data) {
-  const before = Number(data && data.before) || 100;
-  const after = Number(data && data.after) || 60;
-  const unit = (data && data.unit) ? String(data.unit).slice(0, 6) : '%';
-  const ratio = before > 0 ? Math.max(0.05, Math.min(1, after / before)) : 0.6;
-  const drop = Math.round((1 - ratio) * 100);
-  svg.innerHTML = `
-    <text class="sim-t" x="24" y="56">Before</text>
-    <text class="sim-num" id="sim-num-b" x="296" y="56" text-anchor="end">${esc(String(before) + unit)}</text>
-    <rect class="sim-track" x="24" y="66" width="272" height="30" rx="8"></rect>
-    <rect class="sim-fill" x="24" y="66" width="272" height="30" rx="8"></rect>
-    <text class="sim-t" x="24" y="132">After</text>
-    <text class="sim-num" id="sim-num-a" x="296" y="132" text-anchor="end">0${esc(unit)}</text>
-    <rect class="sim-track" x="24" y="142" width="272" height="30" rx="8"></rect>
-    <rect class="sim-fill after" x="24" y="142" width="272" height="30" rx="8"></rect>
-    <text class="sim-badge" x="160" y="206" text-anchor="middle">−${drop}%</text>`;
-  const fills = Array.from(svg.querySelectorAll('.sim-fill'));
-  const numA = svg.querySelector('#sim-num-a');
-  const badge = svg.querySelector('.sim-badge');
-  anime.set(fills, { scaleX: 0 });
-  anime.set(badge, { opacity: 0, scale: 0 });
-  cap.textContent = 'Before → after: ' + before + unit + ' → ' + after + unit + ' (' + drop + '% lighter).';
-  const counter = { v: 0 };
-  anime.timeline({ easing: 'easeOutCubic' })
-    .add({ targets: fills[0], scaleX: 1, duration: 600 }, 0)
-    .add({ targets: fills[1], scaleX: ratio, duration: 700 }, 800)
-    .add({ targets: counter, v: after, duration: 700, easing: 'easeOutCubic', update: () => { numA.textContent = Math.round(counter.v) + unit; } }, 800)
-    .add({ targets: badge, opacity: [0, 1], scale: [0, 1], duration: 500, easing: 'easeOutBack' }, 1400);
-}
-
-function simWatermark(svg, cap) {
-  svg.innerHTML = `
-    <line class="sim-flow" x1="16" y1="96" x2="304" y2="96"></line>
-    <circle class="sim-dot" cx="40" cy="96" r="6"></circle>
-    <circle class="sim-dot" cx="80" cy="96" r="6"></circle>
-    <circle class="sim-dot" cx="120" cy="96" r="6"></circle>
-    <circle class="sim-dot" cx="160" cy="96" r="6"></circle>
-    <circle class="sim-dot" cx="200" cy="96" r="6"></circle>
-    <line class="sim-wm" x1="220" y1="30" x2="220" y2="112"></line>
-    <text class="sim-hint" x="220" y="22" text-anchor="middle">watermark</text>
-    <circle class="sim-dot late" cx="288" cy="126" r="6"></circle>`;
-  const dots = Array.from(svg.querySelectorAll('.sim-dot')).filter((d) => !d.classList.contains('late'));
-  const late = svg.querySelector('.sim-dot.late');
-  const wm = svg.querySelector('.sim-wm');
-  const wmLabel = svg.querySelector('.sim-hint');
-  anime.set(dots, { opacity: 0, scale: 0 });
-  anime.set([wm, wmLabel], { opacity: 0 });
-  anime.set(late, { opacity: 0, scale: 0 });
-  cap.textContent = SIM_CAPS.watermark[0][1];
-  const tl = anime.timeline({ easing: 'easeOutCubic' });
-  tl.add({ targets: dots, opacity: [0, 1], scale: [0, 1], duration: 260, delay: anime.stagger(90) }, 0);
-  tl.add({ targets: [wm, wmLabel], opacity: [0, 1], duration: 300 }, 400);
-  tl.add({ targets: dots, scale: [1, 1.12, 1], duration: 500, easing: 'easeOutElastic', delay: anime.stagger(80) }, 750);
-  tl.add({ targets: { v: 0 }, v: 1, duration: 1, complete: () => { cap.textContent = SIM_CAPS.watermark[1][1]; } }, SIM_CAPS.watermark[1][0]);
-  tl.add({ targets: late, opacity: [0, 1], scale: [0, 1], duration: 400, easing: 'easeOutBack' }, 1500);
-  tl.add({ targets: late, translateX: -138, duration: 650, easing: 'easeInOutSine' }, 1950);
-  tl.add({ targets: late, opacity: [1, 0.35], duration: 300, easing: 'linear' }, 2650);
-  const note = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-  note.setAttribute('class', 'sim-hint');
-  note.setAttribute('x', '16');
-  note.setAttribute('y', '143');
-  note.textContent = 'event time 120 < watermark 220 → dropped';
-  svg.appendChild(note);
-  anime.set(note, { opacity: 0 });
-  tl.add({ targets: note, opacity: [0, 1], duration: 300, easing: 'linear' }, 2650);
-}
-
-function simCache(svg, cap, data) {
-  const keyName = (data && data.cacheKey ? String(data.cacheKey).slice(0, 10) : 'user:42');
-  svg.innerHTML = `
-    <rect class="sim-box" x="120" y="44" width="80" height="44" rx="10"></rect>
-    <text class="sim-t" x="160" y="57" text-anchor="middle">Cache</text>
-    <rect class="sim-box" x="224" y="98" width="80" height="40" rx="10"></rect>
-    <text class="sim-t" x="264" y="123" text-anchor="middle">DB</text>
-    <circle class="sim-dot" cx="40" cy="66" r="6"></circle>
-    <circle class="sim-dot miss" cx="40" cy="118" r="6"></circle>
-    <text class="sim-tag" x="160" y="34" text-anchor="middle">HIT</text>
-    <text class="sim-tag miss" x="264" y="90" text-anchor="middle">MISS</text>`;
-  const req1 = svg.querySelector('.sim-dot:not(.miss)');
-  const req2 = svg.querySelector('.sim-dot.miss');
-  const cache = svg.querySelectorAll('.sim-box')[0];
-  const db = svg.querySelectorAll('.sim-box')[1];
-  const hit = svg.querySelector('.sim-tag:not(.miss)');
-  const miss = svg.querySelector('.sim-tag.miss');
-  anime.set([req1, req2], { opacity: 0, scale: 0 });
-  anime.set([hit, miss], { opacity: 0 });
-  cap.textContent = SIM_CAPS.cache[0][1];
-  const tl = anime.timeline({ easing: 'easeOutCubic' });
-  tl.add({ targets: req1, opacity: [0, 1], scale: [0, 1], duration: 250 }, 0);
-  tl.add({ targets: req1, translateX: 74, duration: 600, easing: 'easeInOutSine' }, 250);
-  tl.add({ targets: cache, scale: [1, 1.08, 1], duration: 500, easing: 'easeOutElastic' }, 850);
-  tl.add({ targets: { v: 0 }, v: 1, duration: 1, complete: () => { cap.textContent = SIM_CAPS.cache[1][1]; } }, SIM_CAPS.cache[1][0]);
-  tl.add({ targets: hit, opacity: [0, 1], duration: 300 }, 850);
-  tl.add({ targets: req1, translateX: 0, duration: 500, easing: 'easeInOutSine' }, 1500);
-  tl.add({ targets: req2, opacity: [0, 1], scale: [0, 1], duration: 250 }, 2200);
-  tl.add({ targets: { v: 0 }, v: 1, duration: 1, complete: () => { cap.textContent = SIM_CAPS.cache[2][1]; } }, SIM_CAPS.cache[2][0]);
-  tl.add({ targets: req2, translateX: 178, duration: 700, easing: 'easeInOutSine' }, 2450);
-  tl.add({ targets: db, scale: [1, 1.06, 1], duration: 400 }, 3200);
-  tl.add({ targets: miss, opacity: [0, 1], duration: 300 }, 3200);
-  tl.add({ targets: req2, translateX: 120, translateY: -44, duration: 500, easing: 'easeInOutSine' }, 3600);
-  tl.add({ targets: cache, scale: [1, 1.06, 1], duration: 400 }, 4150);
-}
-
-function simSteps(svg, cap) {
-  let s = '';
-  for (let i = 0; i < 4; i++) {
-    s += `<rect class="sim-box step" data-i="${i}" x="${8 + i * 78}" y="40" width="66" height="56" rx="10"></rect>`;
-    s += `<text class="sim-t" x="${41 + i * 78}" y="73" text-anchor="middle">${i + 1}</text>`;
-    if (i < 3) s += `<line class="sim-arrow" x1="${74 + i * 78}" y1="68" x2="${86 + i * 78}" y2="68"></line>`;
-  }
-  svg.innerHTML = s;
-  const boxes = Array.from(svg.querySelectorAll('.sim-box'));
-  anime.set(boxes, { opacity: 0.15, scale: 0.9 });
-  cap.textContent = 'Step by step — in order.';
-  anime({ targets: boxes, opacity: [0.15, 1], scale: [0.9, 1], duration: 400, delay: anime.stagger(450), easing: 'easeOutBack' });
-}
-
-function playExplainer() {
-  const root = document.querySelector('.explainer');
-  if (!root || !window.anime) return null;         // CSS keyframes stay as the fallback
-  root.classList.add('anim');                      // switch the CSS animations off for this card
-  const dots = Array.from(root.querySelectorAll('.exp-dot'));
-  const pts = Array.from(root.querySelectorAll('.exp-points li'));
-  const tail = Array.from(root.querySelectorAll('.exp-example, .exp-try'));
-  const fill = root.querySelector('.railfill');
-  const packet = root.querySelector('.packet');
-  const railEl = root.querySelector('.rail');
-  const railW = railEl ? railEl.clientWidth : 0;
-
-  anime.set(dots, { scale: 0, opacity: 0 });
-  anime.set(pts, { opacity: 0, translateY: 14 });
-  anime.set(tail, { opacity: 0, translateY: 8 });
-  if (fill) anime.set(fill, { scaleX: 0 });
-  if (packet) anime.set(packet, { opacity: 0, translateX: 0 });
-
-  const tl = anime.timeline({ easing: 'easeOutCubic' });
-  if (fill) tl.add({ targets: fill, scaleX: [0, 1], duration: 1900, easing: 'easeInOutSine' }, 0);
-  if (packet && railW) {
-    tl.add({ targets: packet, opacity: [0, 1], duration: 180, easing: 'linear' }, 0);
-    tl.add({ targets: packet, translateX: [0, railW], duration: 1900, easing: 'easeInOutSine' }, 0);
-    tl.add({ targets: packet, opacity: [1, 0], duration: 200, easing: 'linear' }, 1900);
-  }
-  dots.forEach((d, i) => {
-    const t = 180 + i * 480;
-    tl.add({ targets: d, scale: [0, 1], opacity: [0, 1], duration: 900, easing: 'easeOutElastic' }, t);
-    if (pts[i]) tl.add({ targets: pts[i], opacity: [0, 1], translateY: [14, 0], duration: 520 }, t + 120);
-  });
-  if (tail.length) tl.add({ targets: tail, opacity: [0, 1], translateY: [8, 0], duration: 520 }, 2000);
-  playSim();
-  return tl;
-}
-
+/* ---------------- topic explanation ---------------- */
 function explainerHtml(e) {
-  const pts = e.points || [];
-  const n = Math.max(pts.length, 1);
-  const dots = pts.map((p, i) => `<span class="exp-dot" style="--i:${i}; left:${n === 1 ? 50 : (8 + (84 * i) / (n - 1)).toFixed(1)}%">${i + 1}</span>`).join('');
-  const li = pts.map((p, i) => `<li style="--i:${i}"><b>${esc(p.title || '')}</b><span>${esc(p.detail || '')}</span></li>`).join('');
-  return `
-  <div class="card explainer">
-    <div class="exp-head">
-      <span class="pill">Explained</span>
-      <h3>${esc(e.topic || '')}</h3>
-      <p class="muted">${esc(e.oneLiner || '')}</p>
-    </div>
-    ${simHtml(e.sim, e.simData)}
-    <div class="exp-timeline" aria-hidden="true"><span class="rail"><i class="railfill"></i><i class="packet"></i></span>${dots}</div>
-    <ol class="exp-points">${li}</ol>
+  return `<div class="card explainer">
+    <span class="pill">Explained</span>
+    <h3>${esc(e.topic || '')}</h3>
+    <p class="muted">${esc(e.oneLiner || '')}</p>
+    <ol class="exp-points">${(e.points || []).map((p) => `<li><b>${esc(p.title || '')}</b><span>${esc(p.detail || '')}</span></li>`).join('')}</ol>
     ${e.example ? `<p class="exp-example"><strong>Example:</strong> ${esc(e.example)}</p>` : ''}
     ${e.tryThis ? `<p class="exp-try"><strong>Next time:</strong> ${esc(e.tryThis)}</p>` : ''}
-    <div class="row"><button class="btn ghost" data-act="replay-explainer">Replay animation</button></div>
   </div>`;
 }
 
@@ -957,7 +641,8 @@ function renderHome() {
 function renderResume() {
   const ta = $('#resume-text');
   if (ta && document.activeElement !== ta) ta.value = state.resumeText;
-  renderGuard();
+  renderGuard(); renderAts(); renderVersions();
+  $('#sample-resume').hidden = !isDemo() || !!state.resumeText.trim();
   const card = $('#profile-card');
   const p = state.profile;
   if (!p) { card.hidden = true; card.innerHTML = ''; return; }
@@ -965,10 +650,13 @@ function renderResume() {
   card.innerHTML = `
     <h3>What your resume says</h3>
     <p><strong>${esc(p.headline || '')}</strong>${p.yearsExperience ? ' · ' + esc(p.yearsExperience) + ' yrs' : ''}</p>
+    ${[p.currentRole, p.seniority, p.industry].some(Boolean) ? `<p class="small muted">${[p.currentRole, p.seniority, p.industry].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
     <h4>Target roles</h4>
     <div class="chips">${(p.roles || []).map((r) => `<span class="chip role">${esc(r)}</span>`).join('') || '<span class="muted small">—</span>'}</div>
     <h4>Skills</h4>
     <div class="chips">${(p.skills || []).map((s) => `<span class="chip">${esc(s)}</span>`).join('') || '<span class="muted small">—</span>'}</div>
+    <p class="small">These are now on your <a href="#skills">Skills page</a>, with a first level for each.</p>
+    ${[['Education', p.education], ['Certifications', p.certifications], ['Projects', p.projects], ['Results', p.achievements]].filter(([, v]) => v && v.length).map(([n, v]) => `<h4>${n}</h4><ul>${v.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}
     <h4>Strengths</h4>
     <ul>${(p.strengths || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
     <h4>Watch out for</h4>
@@ -977,6 +665,8 @@ function renderResume() {
 }
 
 function renderJobs() {
+  renderShortlist();
+  $('#jobs-weights').innerHTML = state.jobs.some((j) => j.facts) ? weightsHtml() : '';
   const meta = $('#jobs-meta');
   const linksCard = $('#jobs-links');
   const list = $('#jobs-list');
@@ -1017,21 +707,24 @@ function renderJobs() {
   if (filter === 'targets') rows = rows.filter((r) => isTargetCompany(r.j.company));
   else if (filter !== 'all') rows = rows.filter((r) => String(r.j.company || '').toLowerCase().includes(filter));
   const yrsExp = Number((state.profile && state.profile.yearsExperience) || 0);
-  const tooSenior = (title) => !!(yrsExp && yrsExp < 5 && /\b(senior|sr\.?|staff|principal|manager|director|head|lead|architect)\b/i.test(title || ''));
+  const wanted = [state.user.role].concat((state.targets || []).map((t) => t.role), (state.profile && state.profile.roles) || []);
+  const tooSenior = (title) => Career.tooSenior(title, yrsExp, wanted);
   const pin = (j) => (isTargetCompany(j.company) && !tooSenior(j.title) ? 1 : 0);
   rows.sort((a, b) => pin(b.j) - pin(a.j));
 
+  const saved = new Set(shortlist().map((d) => d.id));
   list.innerHTML = rows.map(({ j, i }) => `
     <article class="card job">
       <div class="jobtop"><span class="src">${esc(j.source)}</span>${isTargetCompany(j.company) ? '<span class="pill tgt">Target</span>' : ''}<span class="muted small">${j.date ? fmtDate(j.date) : ''}</span></div>
       <h3>${esc(j.title)}</h3>
       <p class="muted">${esc(j.company || '')}${j.location ? ' · ' + esc(j.location) : ''}${j.remote ? ' · Remote' : ''}</p>
-      ${j.fit != null ? `<ul class="crit fit">${meter('Fit with your resume', j.fit, j.fit)}</ul><p class="small">${esc(j.why)}${j.missing ? ` <strong>Not in your resume:</strong> ${esc(j.missing)}.` : ''}</p>` : ''}
+      ${fitHtml(j)}
       ${j.desc ? `<p class="excerpt">${esc(j.desc.slice(0, 200))}…</p>` : ''}
       <div class="row">
         <a class="btn ghost" href="${esc(j.url)}" target="_blank" rel="noopener">Open posting</a>
-        <button class="btn primary" data-act="practice-job" data-idx="${i}">Practice for this</button>
-        <button class="btn ghost" data-act="target-job" data-idx="${i}">Add as target</button>
+        <button class="btn primary" data-act="practice-job" data-id="${esc(j.id)}">Practise for this</button>
+        <button class="btn ghost" data-act="target-job" data-id="${esc(j.id)}">Add as target</button>
+        ${saved.has(j.id) ? '<span class="tag">On your shortlist</span>' : `<button class="btn ghost" data-act="job-save" data-id="${esc(j.id)}">Save</button>`}
         ${j.desc ? trButton('job:' + i) : ''}
       </div>
       ${trBox('job:' + i)}
@@ -1039,6 +732,8 @@ function renderJobs() {
 }
 
 function renderSettings() {
+  $('#key-own').hidden = isDemo();
+  $('#key-demo').hidden = !isDemo();
   const keyInput = $('#api-key');
   if (keyInput && document.activeElement !== keyInput) keyInput.value = state.apiKey;
   const sel = $('#sel-lang');
@@ -1081,7 +776,6 @@ function showTab(name) {
   $('#nav').classList.remove('open');
   $('#btn-more').setAttribute('aria-expanded', 'false');
   $('#btn-more').classList.toggle('active', !!$('.tab.more-item.active'));
-  Motion.pause();
   $$('.panel').forEach((p) => { p.hidden = p.dataset.panel !== name; });
   stopSpeaking();
   if (name === 'home') renderHome();
@@ -1146,7 +840,8 @@ async function resetData() {
   try { if (dbReady) await DB.wipe(); } catch (e) { /* ignore */ }
   try { localStorage.removeItem(STORE_KEY + space); localStorage.removeItem(API_KEY_STORE + space); } catch (e) { /* ignore */ }
   state = structuredClone(DEFAULTS);
-  if (dbReady) { loadTargets(); loadGaps(); }
+  if (isDemo()) state.apiKey = 'demo';
+  if (dbReady) { loadTargets(); loadGaps(); loadSkills(); }
   save();
   render();
   showTab('home');
@@ -1270,6 +965,7 @@ async function saveTarget() {
   const id = Date.now();
   await DB.put({ _id: 'target:' + id, id, type: 'target', role, company, package_min: pmin, package_max: pmax, location, level, family, jd, notes, created_at: id });
   loadTargets();
+  rescoreJobs();
   save();
   setErr('target-err', '');
   ['t-role', 't-companies', 't-pmin', 't-pmax', 't-loc', 't-jd', 't-notes'].forEach((id) => { const el = $('#' + id); if (el) el.value = ''; });
@@ -1482,7 +1178,7 @@ function skillRankingHtml(t) {
 }
 
 function quizQuestionPrompt(t, skill, prev) {
-  const sys = 'You are a technical interviewer. Reply with valid JSON only — no prose, no markdown fences.';
+  const sys = 'You interview people for every profession. Reply with valid JSON only — no prose, no markdown fences.';
   const lines = [
     'TARGET ROLE: ' + t.role,
     'COMPANY: ' + (t.company || 'any'),
@@ -1490,7 +1186,7 @@ function quizQuestionPrompt(t, skill, prev) {
     '',
     'Write ONE short practice question that checks whether the candidate really understands ' + skill + ' for this role.',
     '- one question only, at most 30 words, asking one thing',
-    '- practical, not trivia',
+    '- practical, not trivia; build it around ' + pickRandom(ANGLES),
   ];
   if (state.langs.learning !== 'en-IN') lines.push('- write the question and hint in ' + writeIn(state.langs.learning));
   if (prev && prev.length) lines.push('- do NOT repeat these earlier questions; ask about a different angle: ' + prev.map((x) => '"' + String(x).slice(0, 90) + '"').join(' | '));
@@ -1499,7 +1195,7 @@ function quizQuestionPrompt(t, skill, prev) {
 }
 
 function quizGradePrompt(q, answer) {
-  const sys = 'You are a strict but fair technical coach. Reply with valid JSON only — no prose, no markdown fences.';
+  const sys = 'You are a strict but fair coach for every profession. Reply with valid JSON only — no prose, no markdown fences.';
   const user = [
     'SKILL: ' + q.skill,
     'QUESTION: ' + q.question,
@@ -1527,9 +1223,7 @@ function skillExplainPrompt(q) {
     '',
     'Write everything in ' + writeIn(state.langs.learning) + '.',
     'Explain the concept they need to understand, simply. Stay factually correct — if you are not sure about a product-specific detail, keep the explanation general.',
-    'Also pick ONE mini-simulation ONLY if it truly matches the concept: "partitions" (rows spread across partitions / data skew / salting), "pipeline" (data flowing through stages), "beforeafter" (a metric that got better), "steps" (a process in order), "watermark" (ONLY for event time vs processing time / late-arriving streaming events), or "cache" (ONLY for cache hit/miss or cache-aside). If none fits, use "none" — do not force a scene.',
-    'For "pipeline" add simData.stages: three short stage names for THIS topic. For "beforeafter" add simData.before, simData.after and simData.unit (use the numbers in your example).',
-    'Return JSON: {"topic":"2-4 words","oneLiner":"one sentence","points":[{"title":"2-5 words","detail":"one short sentence"} ... 3-4 points],"example":"a concrete mini example","tryThis":"one sentence: what to do next time","sim":"partitions|pipeline|beforeafter|steps|watermark|cache|none","simData":{"before":0,"after":0,"unit":"%","stages":["","",""]}}',
+    'Return JSON: {"topic":"2-4 words","oneLiner":"one sentence","points":[{"title":"2-5 words","detail":"one short sentence"} ... 3-4 points],"example":"a concrete mini example","tryThis":"one sentence: what to do next time"}',
   ].join('\n');
   return [{ role: 'system', content: sys }, { role: 'user', content: user }];
 }
@@ -1548,23 +1242,25 @@ async function rememberQuizQuestion(targetId, skill, question) {
 /* A skill check for a target (targetId) or for an interview plan (journeyId). */
 async function startQuiz(targetId, skill, journeyId) {
   if (!state.apiKey) { toast('Add your Sarvam API key in Settings first.', 'err'); return; }
-  const t = journeyId ? journeyById(journeyId) : (state.targets || []).find((x) => x.id === targetId);
+  targetId = targetId || null; journeyId = journeyId || null;
+  // neither: one of the person's own skills, from the Skills page
+  const t = journeyId ? journeyById(journeyId) : targetId ? (state.targets || []).find((x) => x.id === targetId) : { role: wantedRole() || 'the job this skill belongs to', company: '' };
   if (!t) return;
   const doc = skillDocs[targetId];
-  const prev = journeyId ? evidenceFor(journeyId).filter((e) => e.source === 'quiz' && e.question && Progress.key(e.skill) === Progress.key(skill)).sort((a, b) => a.at - b.at).slice(-6).map((e) => e.question) : (doc && doc.items && doc.items[String(skill).toLowerCase().trim()] && doc.items[String(skill).toLowerCase().trim()].asked) || [];
+  const prev = !targetId ? docs('evidence:').filter((e) => e.source === 'quiz' && e.question && Progress.key(e.skill) === Progress.key(skill)).sort((a, b) => a.at - b.at).slice(-6).map((e) => e.question) : (doc && doc.items && doc.items[String(skill).toLowerCase().trim()] && doc.items[String(skill).toLowerCase().trim()].asked) || [];
   ui.quiz = { targetId, journeyId, skill, phase: 'loading' };
   renderQuiz();
   const area = quizArea();
   if (area) area.scrollIntoView({ block: 'start' });
   setBusy('Writing a practice question…');
   try {
-    const raw = await sarvamChat(quizQuestionPrompt(t, skill, prev), { maxTokens: 400, temperature: 0.5 });
+    const raw = await sarvamChat(quizQuestionPrompt(t, skill, prev), { maxTokens: 400, temperature: 0.8 });
     const p = parseJsonReply(raw);
     ui.quiz = { targetId, journeyId, skill, phase: 'answer', question: String(p.question || ''), hint: String(p.hint || '') };
     renderQuiz();
     const qa = quizArea();
     if (qa) qa.scrollIntoView({ block: 'start' });
-    if (ui.quiz.question && !journeyId) await rememberQuizQuestion(targetId, skill, ui.quiz.question);
+    if (ui.quiz.question && targetId) await rememberQuizQuestion(targetId, skill, ui.quiz.question);
   } catch (e) {
     ui.quiz = { targetId, journeyId, skill, phase: 'error', error: e.message || String(e) };
   } finally {
@@ -1586,15 +1282,18 @@ async function submitQuiz() {
     const verdict = ['correct', 'partial', 'wrong'].includes(v) ? v : 'partial';
     const delta = verdict === 'correct' ? 15 : verdict === 'partial' ? 7 : 2;
     let oldScore, newScore;
-    if (q.journeyId) {
-      const level = () => readyFor(journeyById(q.journeyId)).levels.find((l) => l.name === q.skill);
+    const got = { correct: 90, partial: 55, wrong: 20 }[verdict];
+    if (!q.targetId) {
+      const level = () => (q.journeyId ? readyFor(journeyById(q.journeyId)).levels : ownSkills()).find((l) => Career.sameSkill(l.name, q.skill));
       oldScore = (level() || {}).level;
-      await addEvidence({ at: Date.now(), journeyId: q.journeyId, skill: q.skill, subskill: String(p.subskill || '').slice(0, 60), score: verdict === 'correct' ? 90 : verdict === 'partial' ? 55 : 20, source: 'quiz', question: q.question.slice(0, 200) });
+      await addEvidence({ at: Date.now(), journeyId: q.journeyId, skill: q.skill, subskill: String(p.subskill || '').slice(0, 60), score: got, source: 'quiz', question: q.question.slice(0, 200) });
       newScore = (level() || {}).level;
       renderPlatform();
     } else {
       oldScore = skillScore(q.targetId, q.skill);
       newScore = await bumpSkill(q.targetId, q.skill, delta, verdict);
+      await addEvidence({ at: Date.now(), journeyId: null, skill: q.skill, subskill: '', score: got, source: 'quiz', question: q.question.slice(0, 200) });
+      renderSkills();
     }
     const realDelta = newScore - oldScore;
     renderReadiness();
@@ -1616,7 +1315,7 @@ async function submitQuiz() {
 async function quizExplain() {
   const q = ui.quiz;
   if (!q || q.phase !== 'result') return;
-  setBusy('Building your animated explanation…');
+  setBusy('Writing the explanation…');
   try {
     const raw = await sarvamChat(skillExplainPrompt(q), { maxTokens: 1200, temperature: 0.4 });
     const p = parseJsonReply(raw);
@@ -1625,7 +1324,7 @@ async function quizExplain() {
       .filter((x) => x.title || x.detail)
       .slice(0, 4);
     if (!points.length) throw new Error('The model did not return explanation points. Try again.');
-    q.explainer = { topic: String(p.topic || q.skill), oneLiner: String(p.oneLiner || ''), points, example: String(p.example || ''), tryThis: String(p.tryThis || ''), sim: String(p.sim || ''), simData: (p.simData && typeof p.simData === 'object') ? p.simData : null };
+    q.explainer = { topic: String(p.topic || q.skill), oneLiner: String(p.oneLiner || ''), points, example: String(p.example || ''), tryThis: String(p.tryThis || '') };
   } catch (e) {
     toast(e.message || String(e), 'err');
   } finally {
@@ -1634,7 +1333,7 @@ async function quizExplain() {
   }
 }
 
-function quizArea() { return $(ui.quiz && ui.quiz.journeyId ? '#skill-quiz' : '#quiz-area'); }
+function quizArea() { return $(ui.quiz && !ui.quiz.targetId ? '#skill-quiz' : '#quiz-area'); }
 function renderQuiz() {
   const q = ui.quiz;
   ['#skill-quiz', '#quiz-area'].forEach((id) => { const e = $(id); if (e && (!q || e !== quizArea())) e.innerHTML = ''; });
@@ -1674,12 +1373,11 @@ function renderQuiz() {
       ${q.missing ? `<p class="small"><strong>Missing:</strong> ${esc(q.missing)}</p>` : ''}
       <p class="small"><strong>Skill score:</strong> ${q.oldScore == null ? 'first result' : q.oldScore} → ${q.newScore}</p>
       <div class="row">
-        <button class="btn ghost" data-act="quiz-explain">Explain with animation</button>
+        <button class="btn ghost" data-act="quiz-explain">Explain it</button>
         <button class="btn primary" data-act="quiz-next" data-target="${q.targetId || ''}" data-journey="${esc(q.journeyId || '')}" data-skill="${esc(q.skill)}">Next question</button>
         <button class="btn ghost" data-act="quiz-close">Close</button>
       </div>
     </div>${q.explainer ? explainerHtml(q.explainer) : ''}`;
-    playExplainer();
   }
 }
 
@@ -1712,12 +1410,13 @@ function onClick(e) {
     case 'job-filter': ui.jobFilter = actEl.dataset.filter || 'all'; renderJobs(); break;
     case 'db-export': DB.exportFile().catch((e) => toast(e.message || String(e), 'err')); break;
     case 'auth-switch': setAuthMode(authMode === 'signup' ? 'login' : 'signup'); break;
+    case 'fill-demo': fillDemo(); break;
     case 'edit-about': ui.editAbout = true; renderAbout(); $('#u-name').focus(); break;
     case 'acct-signout': accountSignOut(); break;
     case 'acct-upload': accountUpload(); break;
     case 'acct-download': accountDownload(); break;
     case 'practice-job': {
-      const j = state.jobs[Number(actEl.dataset.idx)];
+      const j = jobById(actEl.dataset.id);
       if (!j) break;
       state.practiceDraft = Object.assign({}, state.practiceDraft, { role: j.title, company: j.company, jd: j.desc || '' });
       state.practice = null;
@@ -1725,7 +1424,7 @@ function onClick(e) {
       break;
     }
     case 'target-job': {
-      const j = state.jobs[Number(actEl.dataset.idx)];
+      const j = jobById(actEl.dataset.id);
       if (!j) break;
       $('#t-role').value = j.title; $('#t-companies').value = String(j.company || '').replace(/[,;]/g, ' '); $('#t-jd').value = j.desc || '';
       showTab('targets');
@@ -1737,13 +1436,6 @@ function onClick(e) {
     case 'mic': toggleRecording(); break;
     case 'submit-answer': submitAnswer(); break;
     case 'explain': explainTopic(); break;
-    case 'motion': motionExplain().catch((err) => toast(err.message || String(err), 'err')); break;
-    case 'motion-play': if (Motion.playing) Motion.pause(); else Motion.play(); break;
-    case 'motion-back': Motion.pause(); Motion.show(Motion.i - 1, false); break;
-    case 'motion-next': Motion.pause(); Motion.show(Motion.i + 1, true); break;
-    case 'replay-explainer':
-      if (ui.quiz && ui.quiz.explainer) renderQuiz(); else renderPractice();
-      break;
     case 'next-q': nextQuestion(); break;
     case 'new-session': state.practice = null; save(); renderPractice(); break;
     case 'save-key': saveKey(); break;
@@ -1756,7 +1448,8 @@ function onClick(e) {
 
 function onInput(e) {
   const t = e.target;
-  if (t.id === 'resume-text') { state.resumeText = t.value; save(); clearTimeout(ui.guardTimer); ui.guardTimer = setTimeout(renderGuard, 400); }
+  if (t.id === 'resume-text') { state.resumeText = t.value; save(); clearTimeout(ui.guardTimer); ui.guardTimer = setTimeout(() => { renderGuard(); renderAts(); renderVersions(); }, 400); }
+  else if (t.id === 'task-answer') { if (state.task) { state.task.answer = t.value; save(); } }
   else if (t.id === 't-now') { state.user.currentPackage = t.value; save(); renderTargets(); }
   else if (t.id === 'p-role') { state.practiceDraft.role = t.value; save(); }
   else if (t.id === 'p-company') { state.practiceDraft.company = t.value; save(); }
@@ -1767,13 +1460,12 @@ function onInput(e) {
 
 function onChange(e) {
   const t = e.target;
-  if (onPlatformChange(t)) return;
-  if (t.id === 'motion-voice') { Motion.voice = t.checked; if (!t.checked) stopSpeaking(); return; }
+  if (onPlatformChange(t) || onGrowthChange(t)) return;
   if (t.id === 'sel-lang') { state.language = t.value; state.langs = langsFrom(t.value, state.langs); save(); renderPlatformSettings(); renderStudio(); }
   else if (t.id === 'sel-voice') { state.voice = t.value; save(); }
   else if (t.id === 'chk-autospeak') { state.autospeak = t.checked; save(); }
   else if (t.id === 'p-round') { state.practiceDraft.round = t.value; save(); }
-  else if (t.id === 'p-count') { state.practiceDraft.count = Number(t.value) || 5; save(); }
+  else if (t.id === 'p-minutes') { state.practiceDraft.minutes = Number(t.value) || 15; save(); }
   else if (t.id === 't-level') { t.dataset.touched = '1'; }
   else if (t.id === 'resume-file') { handleResumeFile(t.files && t.files[0]); }
   else if (t.id === 'db-import') { handleDbImport(t.files && t.files[0]); }
@@ -1827,6 +1519,7 @@ async function init() {
     } catch (e) { /* ignore */ }
   }
 
+  if (state.practice && state.practice.phase !== 'done') { if (state.practice.minutes) state.practice.askedAt = Date.now(); else state.practice = null; }   // an unfinished interview from an older version cannot continue
   loadTargets();
   loadGaps();
   loadSkills();
