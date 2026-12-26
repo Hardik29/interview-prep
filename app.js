@@ -621,7 +621,9 @@ function renderHome() {
 
   const avg = state.history.length ? state.history.reduce((a, b) => a + (Number(b.avg) || 0), 0) / state.history.length : 0;
   const answered = state.history.reduce((a, b) => a + (Number(b.count) || 0), 0);
-  $('#home-stats').innerHTML = `
+  const plan = journeys()[0], ready = plan ? readyFor(plan).score : null;
+  $('#home-art').innerHTML = ready == null ? ART.hands('11', 'LANGUAGES') : ART.hands(ready, esc('READY FOR ' + String(plan.company || 'the job').slice(0, 12).toUpperCase()));
+  $('#home-stats').innerHTML = !state.history.length ? '' : `
     <div class="stats">
       <div class="stat"><b>${state.history.length}</b><span>sessions</span></div>
       <div class="stat"><b>${state.history.length ? fmtScore(avg) : '—'}</b><span>avg score</span></div>

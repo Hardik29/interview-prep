@@ -51,7 +51,7 @@ Open **Settings**, enter a key from [dashboard.sarvam.ai](https://dashboard.sarv
 ## Tech stack
 
 - **Frontend:** HTML, CSS and vanilla JavaScript without a framework. PouchDB with IndexedDB for documents.
-- **Libraries:** PDF.js, Mammoth, the Sarvam Voice Agents SDK and the Bai Jamjuree font, loaded from jsDelivr.
+- **Libraries:** PDF.js, Mammoth, the Sarvam Voice Agents SDK and the Red Hat Display font, loaded from jsDelivr.
 - **Server:** Vercel Functions, and Upstash Redis for accounts. Passwords are hashed with PBKDF2-SHA256.
 
 ## Accounts

@@ -200,7 +200,7 @@ function renderAbout() {
   const u = state.user;
   const first = u.name.trim().split(/\s+/)[0];
   const d = daysTo(u.date);
-  $('#home-hello').textContent = first ? 'Hello, ' + first : 'Hello';
+  $('#home-hello').innerHTML = first ? `Hello, <em class="o">${esc(first)}</em>` : 'Hello';
   $('#home-sub').textContent = d > 1 ? d + ' days to your interview. One answer a day beats ten the night before.'
     : d === 1 ? 'Your interview is tomorrow. Do one short warm-up, then rest.'
       : d === 0 ? 'Interview day. One warm-up answer aloud, then go.'
