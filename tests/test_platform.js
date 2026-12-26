@@ -70,7 +70,8 @@ async function newPage(browser, width = 1280) {
   await signUp(page);
   await page.waitForFunction(() => DB.isReady());
   await page.evaluate(() => { state.apiKey = 'stub'; state.autospeak = false; Sarvam.configure({ sleep: () => Promise.resolve() }); save(); });
-  const click = (sel) => page.waitForSelector(sel, { timeout: 8000 }).then(() => page.$eval(sel, (e) => e.click()));
+  // find and click in one step: a re-render in between would leave the click on a removed button
+  const click = (sel) => page.waitForFunction((s) => { const e = document.querySelector(s); if (!e) return false; e.click(); return true; }, { timeout: 8000 }, sel);
   const text = (sel) => page.$eval(sel, (e) => e.textContent.replace(/\s+/g, ' ').trim());
   const until = (fn, ...a) => page.waitForFunction(fn, { timeout: 12000 }, ...a);
   const plan = async (role, companies, jd = '') => {
