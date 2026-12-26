@@ -5,14 +5,14 @@ Say it out loud before it counts. Interview Prep lets you rehearse the rounds a 
 ## What it does
 
 - **Interview plans:** one plan for each company and role, with its own rounds, skills and readiness. Each round shows its source: a public company page, your job description, your notes, or an AI estimate.
-- **Interviews:** single rounds, a full mock interview, a quick interview for any role, and a live voice interview. Difficulty follows your answers.
-- **Roles:** 14 professional families with their own skills, rounds and scoring rubrics. Any other title uses a general template that Sarvam 105B adapts.
-- **Skills and progress:** levels, trends, weak subskills, next steps, weekly plans and interview history.
+- **Interviews by time:** you choose how long you have. The interviewer writes each question live, from a random skill and angle, and does not repeat questions from your recent interviews. After each answer it decides whether to follow up on what you said or to move on. Also a full mock interview and a live voice interview.
+- **Roles:** 19 professional templates with their own skills, rounds and scoring rubrics. Any other title works too: Sarvam 105B adapts a general template to it.
+- **Skills and progress:** the resume gives a first estimate for each skill, and every interview answer, skill check and assessment updates it. Company readiness uses scored answers only. Study plans use your gaps and your shortlisted openings.
+- **Practical assessments:** a new task for your profession each time, marked on its own rubric. The app computes the total.
 - **Languages:** separate choices for questions, speech recognition, voice, translation, feedback and lessons. Modes: my language, English, bilingual, code-mixed and English improvement.
 - **Learning studio:** lessons that you can listen to, translate or dub, and a story bank that turns a spoken memory into a STAR draft.
-- **Resume and scans:** resume analysis, gap analysis, and Document AI for scans and certificates.
-- **Jobs:** openings from Adzuna India, Arbeitnow, Remotive and Jobicy. Sarvam 105B reads the 15 closest against the resume and gives each a fit score, a reason and the main gap. Sarvam has no web browsing product, so the job sites do the searching.
-- **Better answers in motion:** after any answer, the app marks each weak phrase and moves a stronger line into place, with optional narration. A 3D bridge shows the same repair: vague parts sag, missing parts are gaps.
+- **Resume:** an ATS estimate with reasons and fixes, resume versions, gap analysis, and Document AI for scans and certificates.
+- **Jobs:** openings from Adzuna India, Arbeitnow, Remotive and Jobicy. Sarvam 105B reads the 15 closest and lists what each one asks for. The match score has six parts, and you set how much each part counts. Parts that a post does not state, such as pay, are left out. The shortlist tracks each application and names your best resume version for it.
 - **Accounts:** the app opens after sign-in. Each account has its own data in the browser.
 
 ## Sarvam AI
@@ -51,7 +51,7 @@ Open **Settings**, enter a key from [dashboard.sarvam.ai](https://dashboard.sarv
 ## Tech stack
 
 - **Frontend:** HTML, CSS and vanilla JavaScript without a framework. PouchDB with IndexedDB for documents.
-- **Libraries:** PDF.js, Mammoth, anime.js, three.js (loaded only for the 3D bridge), the Sarvam Voice Agents SDK and the Bai Jamjuree font, loaded from jsDelivr.
+- **Libraries:** PDF.js, Mammoth, the Sarvam Voice Agents SDK and the Bai Jamjuree font, loaded from jsDelivr.
 - **Server:** Vercel Functions, and Upstash Redis for accounts. Passwords are hashed with PBKDF2-SHA256.
 
 ## Accounts
@@ -60,13 +60,26 @@ Sign-up needs an email and a password of at least 8 characters. Emails are not v
 
 The sign-in screen hides the app, but the page code is public, as on any website. The server checks the session for saved data, job search, Document AI and dubbing. The Sarvam key is saved to the account when you press **Save key**. Uploading other data is manual.
 
+### The shared test account
+
+The sign-in form offers a test account (`demo@example.com`), so that anyone can try the app without an email or a key. Its password is public on purpose. Its Sarvam key is never in the page, in this repository or in a reply: `api/sarvam.js` makes the calls on the server, for a short list of Sarvam endpoints. All visitors share one daily limit. The account saves nothing on the server, and work stays in each visitor's browser.
+
+| Variable | Meaning |
+|---|---|
+| `DEMO_SARVAM_KEY` | The Sarvam key for the test account. Without it, the encrypted key stored for that account is used. |
+| `DEMO_DAILY` | Sarvam calls a day for all visitors together. 800 by default. |
+| `DEMO_LOGIN=off` | Turns the test account off. |
+
+Anyone can spend this key's credits up to the daily limit. Use a separate key with a small balance.
+
 ## Project folders
 
 - `index.html`, `styles.css`, `app.js`, `db.js`: page, styles, app shell and storage.
 - `js/sarvam.js`: the only client for Sarvam APIs. `js/integrations.js`: the integration registry.
-- `js/roles.js`, `js/companies.js`, `js/progress.js`: role templates, public company facts and scoring.
-- `js/interview.js`, `js/voice.js`, `js/platform.js`: interviews, live voice, and plans, skills, studio and history.
-- `js/home.js`, `js/guard.js`, `js/motion.js`, `js/bridge.js`: sign-in and home, the personal-data guard, the motion walkthrough and its 3D bridge.
+- `js/career.js`: the rules for ATS, skill levels, opening scores and assessments. They work for any profession and have no list of professions.
+- `js/roles.js`, `js/companies.js`, `js/progress.js`: role templates, public company facts and readiness.
+- `js/interview.js`, `js/voice.js`, `js/platform.js`, `js/growth.js`: interviews, live voice, plans and history, and everything that starts from the resume.
+- `js/home.js`, `js/guard.js`: sign-in and home, and the personal-data guard.
 - `api/`: accounts, job search and the Sarvam function. `server/`: storage and request handling.
 - `scripts/`: local server, build, live verification and documentation.
 - `data/sarvam-verification.json`: the recorded results of real Sarvam requests.
@@ -78,10 +91,11 @@ The sign-in screen hides the app, but the page code is public, as on any website
 3. Optional: for openings in India, get a free key at [developer.adzuna.com](https://developer.adzuna.com/) and set `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`.
 4. Redeploy, so that the functions see the new variables.
 
-Do not add your Sarvam key to Vercel. Each user enters their own key in Settings.
+Each user enters their own Sarvam key in Settings. The only key that belongs on Vercel is `DEMO_SARVAM_KEY`, for the shared test account.
 
 ## Limits
 
 - Scores are AI judgements to guide practice. They are not employer scores.
+- The ATS score is an estimate. Employers use different systems, and none publishes its formula.
 - Company rounds change. Confirm yours with the recruiter.
 - Job listings come from external boards and may not be specific to India.
