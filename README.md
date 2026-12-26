@@ -2,16 +2,26 @@
 
 Say it out loud before it counts. Interview Prep lets you rehearse the rounds a company is likely to run, for any profession, in English or an Indian language. Your readiness score comes only from answers you gave.
 
+**Live app:** [interview-prep-one-lovat.vercel.app](https://interview-prep-one-lovat.vercel.app). To look around without an account, choose **Fill in the test account** on the sign-in form. Everyone shares that account, so do not use your real resume with it.
+
+![Sign-in page: the form on the left, two raised hands on an orange panel on the right](docs/screenshots/sign-in.png)
+
+| Dashboard | Interview |
+|---|---|
+| ![Dashboard with a readiness score of 52, next steps and recent practice](docs/screenshots/dashboard.png) | ![An interviewer asks a question in a speech bubble, with a Record button below](docs/screenshots/interview.png) |
+
+The screenshots show sample data.
+
 ## What it does
 
 - **Interview plans:** one plan for each company and role, with its own rounds, skills and readiness. Each round shows its source: a public company page, your job description, your notes, or an AI estimate.
-- **Interviews by time:** you choose how long you have. The interviewer writes each question live, from a random skill and angle, and does not repeat questions from your recent interviews. After each answer it decides whether to follow up on what you said or to move on. Also a full mock interview and a live voice interview.
+- **Interviews by time:** you choose how long you have, from 5 to 60 minutes. The interviewer writes each question live, from a random skill and angle, and does not repeat questions from your recent interviews. After each answer it decides whether to follow up on what you said or to move on. Also a full mock interview and a live voice interview.
 - **Roles:** 19 professional templates with their own skills, rounds and scoring rubrics. Any other title works too: Sarvam 105B adapts a general template to it.
 - **Skills and progress:** the resume gives a first estimate for each skill, and every interview answer, skill check and assessment updates it. Company readiness uses scored answers only. Study plans use your gaps and your shortlisted openings.
 - **Practical assessments:** a new task for your profession each time, marked on its own rubric. The app computes the total.
 - **Languages:** separate choices for questions, speech recognition, voice, translation, feedback and lessons. Modes: my language, English, bilingual, code-mixed and English improvement.
 - **Learning studio:** lessons that you can listen to, translate or dub, and a story bank that turns a spoken memory into a STAR draft.
-- **Resume:** an ATS estimate with reasons and fixes, resume versions, gap analysis, and Document AI for scans and certificates.
+- **Resume:** upload a PDF, DOCX or TXT and the app fills in your details and target from it. You also get an ATS estimate with reasons and fixes, resume versions, gap analysis, and Document AI for scans and certificates.
 - **Jobs:** openings from Adzuna India, Arbeitnow, Remotive and Jobicy. Sarvam 105B reads the 15 closest and lists what each one asks for. The match score has six parts, and you set how much each part counts. Parts that a post does not state, such as pay, are left out. The shortlist tracks each application and names your best resume version for it.
 - **Accounts:** the app opens after sign-in. Each account has its own data in the browser.
 
@@ -48,6 +58,14 @@ Open **Settings**, enter a key from [dashboard.sarvam.ai](https://dashboard.sarv
 - The guard follows patterns, so an unusual format can slip through. It cannot filter voice recordings, or files sent to Document AI. The app asks before it sends a file.
 - Your data stays in the browser unless you upload it to an account.
 
+## Design
+
+A light grey sheet and a burnt orange panel, with ink line drawings, one hand-circled word in each heading and hard shadows on the main actions. On a desktop the menu runs across the top; on a phone or tablet it is a bar at the bottom.
+
+- Colours, spacing and shadows are variables in the `:root` blocks of `styles.css`.
+- The drawings are inline SVG in `js/art.js`. They are decoration, so screen readers skip them. The number between the hands on the dashboard is your real readiness for your latest plan. Before you have one, it shows the 11 languages.
+- The browser tests open every section at 320, 768 and 1280 px and fail on sideways scrolling, unnamed controls or small buttons.
+
 ## Tech stack
 
 - **Frontend:** HTML, CSS and vanilla JavaScript without a framework. PouchDB with IndexedDB for documents.
@@ -80,6 +98,7 @@ Anyone can spend this key's credits up to the daily limit. Use a separate key wi
 - `js/roles.js`, `js/companies.js`, `js/progress.js`: role templates, public company facts and readiness.
 - `js/interview.js`, `js/voice.js`, `js/platform.js`, `js/growth.js`: interviews, live voice, plans and history, and everything that starts from the resume.
 - `js/home.js`, `js/guard.js`: sign-in and home, and the personal-data guard.
+- `js/art.js`: the line drawings.
 - `api/`: accounts, job search and the Sarvam function. `server/`: storage and request handling.
 - `scripts/`: local server, build, live verification and documentation.
 - `data/sarvam-verification.json`: the recorded results of real Sarvam requests.
